@@ -1,16 +1,104 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
 import { ShellPage } from "@/components/ShellPage";
+import { IncompleteBadge } from "@/components/supplies/IncompleteBadge";
+import { SupplyEditForm } from "@/components/supplies/SupplyEditForm";
+import { SupplyNoteForm } from "@/components/supplies/SupplyNoteForm";
+import { SupplyTimeline } from "@/components/supplies/SupplyTimeline";
+import { prisma } from "@/lib/db";
+import { requireTradingContext } from "@/lib/auth/require";
+import { canEditRecords } from "@/lib/trading/permissions";
+import { SUPPLY_STATUS_LABELS } from "@/lib/trading/statusLabels";
 
 export default async function SupplyDetailPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const ctx = await requireTradingContext();
   const { id } = await params;
+  const canEdit = canEditRecords(ctx);
+
+  const offer = await prisma.supplyOffer.findUnique({
+    where: { id },
+    include: {
+      party: { select: { id: true, name: true, role: true } },
+      createdBy: { select: { name: true, email: true } },
+      packages: { orderBy: { sortOrder: "asc" } },
+      timelineEntries: {
+        where: { voided: false },
+        orderBy: { createdAt: "desc" },
+        include: {
+          actor: { select: { name: true, email: true } },
+        },
+      },
+    },
+  });
+
+  if (!offer) notFound();
+
+  const parties = await prisma.party.findMany({
+    orderBy: [{ name: "asc" }],
+    select: {
+      id: true,
+      name: true,
+      role: true,
+      contactName: true,
+    },
+  });
+
+  const creator = offer.createdBy.name?.trim() || offer.createdBy.email;
+  const headline =
+    offer.title?.trim() ||
+    [offer.brand, offer.model].filter(Boolean).join(" ") ||
+    "货源详情";
+  const primaryPackage = offer.packages[0];
+
   return (
-    <ShellPage title="货源详情" description={`Phase 0 壳 · supplyId=${id}`}>
-      <p style={{ margin: 0 }}>
-        全员可看完整资料（含公司／供应商名）。编辑需 canEdit。详情将展示时间序 update log。
-      </p>
+    <ShellPage
+      title={headline}
+      description={`${SUPPLY_STATUS_LABELS[offer.status]} · ${offer.party.name} · 发起人 ${creator}`}
+    >
+      <Link href="/supplies" className="party-back">
+        ← 返回货源
+      </Link>
+
+      {offer.isIncomplete ? (
+        <IncompleteBadge
+          creatorDisplayName={creator}
+          missingFields={offer.missingFields}
+        />
+      ) : null}
+
+      <section className="party-section">
+        <h2 className="party-section__title">基本资料</h2>
+        <SupplyEditForm
+          key={offer.updatedAt.toISOString()}
+          offer={offer}
+          parties={parties}
+          canEdit={canEdit}
+          packageDefaults={
+            primaryPackage
+              ? {
+                  moq: primaryPackage.moq,
+                  unitPriceAmount: primaryPackage.unitPriceAmount,
+                  currency: primaryPackage.currency,
+                  label: primaryPackage.label,
+                }
+              : undefined
+          }
+        />
+      </section>
+
+      <section className="party-section">
+        <h2 className="party-section__title">更新日志</h2>
+        <SupplyTimeline entries={offer.timelineEntries} />
+      </section>
+
+      <section className="party-section">
+        <h2 className="party-section__title">写日志</h2>
+        <SupplyNoteForm supplyOfferId={offer.id} canEdit={canEdit} />
+      </section>
     </ShellPage>
   );
 }

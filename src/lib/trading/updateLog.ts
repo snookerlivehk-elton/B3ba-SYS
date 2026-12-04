@@ -122,3 +122,105 @@ export function planPartyNoteLog(args: {
     },
   };
 }
+
+export function planSupplyCreatedLog(args: {
+  supplyOfferId: string;
+  actorUserId: string;
+  actorDisplayName: string;
+  title: string | null;
+  statusLabel: string;
+  partyName: string;
+  isIncomplete: boolean;
+}): AppendUpdateLogInput {
+  const display = args.title?.trim() || "（无标题）";
+  return {
+    subjectType: "SUPPLY_OFFER",
+    supplyOfferId: args.supplyOfferId,
+    eventType: "CREATED",
+    actorUserId: args.actorUserId,
+    actorDisplayName: args.actorDisplayName,
+    title: `建立货源「${display}」（${args.statusLabel} · ${args.partyName}）`,
+    body: null,
+    diff: {
+      title: args.title,
+      statusLabel: args.statusLabel,
+      partyName: args.partyName,
+      isIncomplete: args.isIncomplete,
+      createdBy: args.actorDisplayName,
+    },
+  };
+}
+
+/** Field / status / template-note change logs for a supply edit. */
+export function planSupplyFieldChangeLogs(args: {
+  supplyOfferId: string;
+  actorUserId: string;
+  actorDisplayName: string;
+  changes: Array<{
+    field: string;
+    from: string | null;
+    to: string | null;
+    title: string;
+    isTemplateNote?: boolean;
+    isStatus?: boolean;
+  }>;
+}): AppendUpdateLogInput[] {
+  return args.changes.map((change) => {
+    if (change.isTemplateNote) {
+      const note = buildTemplateNoteChange({
+        actorDisplayName: args.actorDisplayName,
+        from: change.from,
+        to: change.to,
+      });
+      return {
+        subjectType: "SUPPLY_OFFER" as const,
+        supplyOfferId: args.supplyOfferId,
+        actorUserId: args.actorUserId,
+        actorDisplayName: args.actorDisplayName,
+        ...note,
+        body: null,
+      };
+    }
+
+    const eventType = change.isStatus
+      ? ("STATUS_CHANGE" as const)
+      : ("FIELD_CHANGE" as const);
+
+    return {
+      subjectType: "SUPPLY_OFFER" as const,
+      supplyOfferId: args.supplyOfferId,
+      eventType,
+      actorUserId: args.actorUserId,
+      actorDisplayName: args.actorDisplayName,
+      title: change.title,
+      body: null,
+      diff: {
+        field: change.field,
+        from: change.from,
+        to: change.to,
+        changedBy: args.actorDisplayName,
+      },
+    };
+  });
+}
+
+export function planSupplyNoteLog(args: {
+  supplyOfferId: string;
+  actorUserId: string;
+  actorDisplayName: string;
+  body: string;
+}): AppendUpdateLogInput {
+  return {
+    subjectType: "SUPPLY_OFFER",
+    supplyOfferId: args.supplyOfferId,
+    eventType: "NOTE",
+    actorUserId: args.actorUserId,
+    actorDisplayName: args.actorDisplayName,
+    title: `日志 · ${args.actorDisplayName}`,
+    body: args.body,
+    diff: {
+      kind: "timeline_note",
+      authoredBy: args.actorDisplayName,
+    },
+  };
+}
