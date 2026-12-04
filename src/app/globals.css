@@ -94,7 +94,9 @@ textarea {
   border: 1px solid #c5ccd8;
   border-radius: 8px;
   background: #fff;
+  color: #c62828;
   cursor: pointer;
+  font-size: 0.9rem;
 }
 
 .shell-page {
