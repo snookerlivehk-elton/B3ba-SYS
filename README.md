@@ -78,8 +78,8 @@ npm test
 |------|------|
 | `DATABASE_URL` | 独立 Postgres |
 | `AUTH_SECRET` / `SESSION_COOKIE_NAME` | 独立会话签名 |
-| `OSS_*` | 阿里云 OSS（Phase 0 stub；元数据表已就绪） |
-| `OPENROUTER_*` / `AI_*` | OpenRouter 与各功能模型开关（无 key 时 AI 降级） |
+| `OSS_*` | 阿里云 OSS；未配置时本地 `uploads/` stub + `/api/files` |
+| `OPENROUTER_*` / `AI_*` | OpenRouter；合约 OCR 校对用 `AI_MODEL_OCR_ASSIST`（无 key 时贴上路径降级） |
 
 ## 路由壳（Phase 0 · 四页 IA）
 
@@ -111,7 +111,7 @@ Schema **不建** `SalesTeam`／`ContactRequest`／`DealIntent`。建货／客 *
 3. ECS／SAE／容器：`npm run build && npm start`；注入密钥。
 4. HTTPS + `NODE_ENV=production`（Cookie `secure`）。
 
-Phase 0 **不做** 完整 CRUD、匹配引擎、合约 AI、真实 OSS 上传、生产发布流水线。
+货／客详情页支持附件（ORIGINAL／SIGNED／OTHER）与合约文字 OCR→AI 校对→用户确认，以及原文 vs 签回文字 diff。无 OCR／OpenRouter key 时贴上路径仍可用。批量同步阿里云不在本阶段。
 
 ## 许可
 

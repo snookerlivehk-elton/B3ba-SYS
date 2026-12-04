@@ -1,0 +1,84 @@
+import { describe, expect, it } from "vitest";
+import {
+  ATTACHMENT_KIND_LABELS,
+  attachmentKindToTextRole,
+  isAllowedAttachmentMime,
+  parseAttachmentKind,
+  parseContractTextRole,
+  parseSubjectType,
+} from "./attachments";
+import {
+  planAttachmentDeleteLog,
+  planAttachmentUploadLog,
+  planContractCompareLog,
+  planContractTextConfirmLog,
+} from "./updateLog";
+
+describe("attachment parsers", () => {
+  it("parses kinds and roles", () => {
+    expect(parseAttachmentKind("original")).toBe("ORIGINAL");
+    expect(parseAttachmentKind("SIGNED")).toBe("SIGNED");
+    expect(parseAttachmentKind("x")).toBeNull();
+    expect(parseContractTextRole("signed")).toBe("SIGNED");
+    expect(parseSubjectType("CUSTOMER_LEAD")).toBe("CUSTOMER_LEAD");
+    expect(attachmentKindToTextRole("OTHER")).toBeNull();
+    expect(attachmentKindToTextRole("ORIGINAL")).toBe("ORIGINAL");
+    expect(ATTACHMENT_KIND_LABELS.SIGNED).toContain("签回");
+  });
+
+  it("allows common mime types", () => {
+    expect(isAllowedAttachmentMime("application/pdf")).toBe(true);
+    expect(isAllowedAttachmentMime("image/png")).toBe(true);
+    expect(isAllowedAttachmentMime("application/zip")).toBe(false);
+  });
+});
+
+describe("attachment update-log planners", () => {
+  it("plans upload / delete / confirm / compare", () => {
+    const upload = planAttachmentUploadLog({
+      subjectType: "SUPPLY_OFFER",
+      supplyOfferId: "s1",
+      actorUserId: "u1",
+      actorDisplayName: "A",
+      fileName: "合同.pdf",
+      kindLabel: "原生合约",
+      attachmentId: "a1",
+    });
+    expect(upload.eventType).toBe("ATTACHMENT");
+    expect(upload.title).toContain("上传附件");
+
+    const del = planAttachmentDeleteLog({
+      subjectType: "CUSTOMER_LEAD",
+      customerLeadId: "c1",
+      actorUserId: "u1",
+      actorDisplayName: "A",
+      fileName: "签回.pdf",
+      kindLabel: "签回合约",
+      attachmentId: "a2",
+    });
+    expect(del.diff).toMatchObject({ action: "delete" });
+
+    const confirm = planContractTextConfirmLog({
+      subjectType: "SUPPLY_OFFER",
+      supplyOfferId: "s1",
+      actorUserId: "u1",
+      actorDisplayName: "A",
+      roleLabel: "合约原文",
+      versionId: "v1",
+      supersededId: "v0",
+    });
+    expect(confirm.eventType).toBe("CONTRACT_TEXT_CONFIRM");
+
+    const compare = planContractCompareLog({
+      subjectType: "SUPPLY_OFFER",
+      supplyOfferId: "s1",
+      actorUserId: "u1",
+      actorDisplayName: "A",
+      addedLines: 2,
+      deletedLines: 1,
+      hasChanges: true,
+    });
+    expect(compare.eventType).toBe("CONTRACT_COMPARE");
+    expect(compare.body).toContain("新增 2 行");
+  });
+});

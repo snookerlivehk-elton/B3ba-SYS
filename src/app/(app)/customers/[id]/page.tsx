@@ -5,6 +5,8 @@ import { IncompleteBadge } from "@/components/supplies/IncompleteBadge";
 import { CustomerEditForm } from "@/components/customers/CustomerEditForm";
 import { CustomerNoteForm } from "@/components/customers/CustomerNoteForm";
 import { CustomerTimeline } from "@/components/customers/CustomerTimeline";
+import { ContractAttachmentsPanel } from "@/components/contracts/ContractAttachmentsPanel";
+import { ContractTextPanel } from "@/components/contracts/ContractTextPanel";
 import { prisma } from "@/lib/db";
 import { requireTradingContext } from "@/lib/auth/require";
 import { canEditRecords } from "@/lib/trading/permissions";
@@ -31,6 +33,17 @@ export default async function CustomerDetailPage({
           actor: { select: { name: true, email: true } },
         },
       },
+      attachments: {
+        where: { deletedAt: null },
+        orderBy: { createdAt: "desc" },
+        include: {
+          uploadedBy: { select: { name: true, email: true } },
+        },
+      },
+      contractTexts: {
+        where: { status: { in: ["DRAFT", "CONFIRMED"] } },
+        orderBy: { updatedAt: "desc" },
+      },
     },
   });
 
@@ -48,6 +61,28 @@ export default async function CustomerDetailPage({
 
   const creator = lead.createdBy.name?.trim() || lead.createdBy.email;
   const headline = lead.title.trim() || lead.companyName || "客源详情";
+
+  const attachmentRows = lead.attachments.map((a) => ({
+    id: a.id,
+    kind: a.kind,
+    fileName: a.fileName,
+    mimeType: a.mimeType,
+    sizeBytes: a.sizeBytes,
+    fileUrl: a.fileUrl,
+    createdAt: a.createdAt.toISOString(),
+    uploadedByLabel: a.uploadedBy.name?.trim() || a.uploadedBy.email,
+  }));
+
+  const textRows = lead.contractTexts.map((t) => ({
+    id: t.id,
+    role: t.role,
+    status: t.status as "DRAFT" | "CONFIRMED" | "SUPERSEDED",
+    bodyText: t.bodyText,
+    ocrRaw: t.ocrRaw,
+    aiProofreadMeta: t.aiProofreadMeta,
+    confirmedAt: t.confirmedAt?.toISOString() ?? null,
+    updatedAt: t.updatedAt.toISOString(),
+  }));
 
   return (
     <ShellPage
@@ -72,6 +107,27 @@ export default async function CustomerDetailPage({
           lead={lead}
           parties={parties}
           canEdit={canEdit}
+        />
+      </section>
+
+      <section className="party-section">
+        <h2 className="party-section__title">附件</h2>
+        <ContractAttachmentsPanel
+          subjectType="CUSTOMER_LEAD"
+          subjectId={lead.id}
+          canEdit={canEdit}
+          attachments={attachmentRows}
+        />
+      </section>
+
+      <section className="party-section">
+        <h2 className="party-section__title">合约原文／签回</h2>
+        <ContractTextPanel
+          subjectType="CUSTOMER_LEAD"
+          subjectId={lead.id}
+          canEdit={canEdit}
+          attachments={attachmentRows}
+          texts={textRows}
         />
       </section>
 

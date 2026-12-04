@@ -5,6 +5,8 @@ import { IncompleteBadge } from "@/components/supplies/IncompleteBadge";
 import { SupplyEditForm } from "@/components/supplies/SupplyEditForm";
 import { SupplyNoteForm } from "@/components/supplies/SupplyNoteForm";
 import { SupplyTimeline } from "@/components/supplies/SupplyTimeline";
+import { ContractAttachmentsPanel } from "@/components/contracts/ContractAttachmentsPanel";
+import { ContractTextPanel } from "@/components/contracts/ContractTextPanel";
 import { prisma } from "@/lib/db";
 import { requireTradingContext } from "@/lib/auth/require";
 import { canEditRecords } from "@/lib/trading/permissions";
@@ -32,6 +34,17 @@ export default async function SupplyDetailPage({
           actor: { select: { name: true, email: true } },
         },
       },
+      attachments: {
+        where: { deletedAt: null },
+        orderBy: { createdAt: "desc" },
+        include: {
+          uploadedBy: { select: { name: true, email: true } },
+        },
+      },
+      contractTexts: {
+        where: { status: { in: ["DRAFT", "CONFIRMED"] } },
+        orderBy: { updatedAt: "desc" },
+      },
     },
   });
 
@@ -53,6 +66,28 @@ export default async function SupplyDetailPage({
     [offer.brand, offer.model].filter(Boolean).join(" ") ||
     "货源详情";
   const primaryPackage = offer.packages[0];
+
+  const attachmentRows = offer.attachments.map((a) => ({
+    id: a.id,
+    kind: a.kind,
+    fileName: a.fileName,
+    mimeType: a.mimeType,
+    sizeBytes: a.sizeBytes,
+    fileUrl: a.fileUrl,
+    createdAt: a.createdAt.toISOString(),
+    uploadedByLabel: a.uploadedBy.name?.trim() || a.uploadedBy.email,
+  }));
+
+  const textRows = offer.contractTexts.map((t) => ({
+    id: t.id,
+    role: t.role,
+    status: t.status as "DRAFT" | "CONFIRMED" | "SUPERSEDED",
+    bodyText: t.bodyText,
+    ocrRaw: t.ocrRaw,
+    aiProofreadMeta: t.aiProofreadMeta,
+    confirmedAt: t.confirmedAt?.toISOString() ?? null,
+    updatedAt: t.updatedAt.toISOString(),
+  }));
 
   return (
     <ShellPage
@@ -87,6 +122,27 @@ export default async function SupplyDetailPage({
                 }
               : undefined
           }
+        />
+      </section>
+
+      <section className="party-section">
+        <h2 className="party-section__title">附件</h2>
+        <ContractAttachmentsPanel
+          subjectType="SUPPLY_OFFER"
+          subjectId={offer.id}
+          canEdit={canEdit}
+          attachments={attachmentRows}
+        />
+      </section>
+
+      <section className="party-section">
+        <h2 className="party-section__title">合约原文／签回</h2>
+        <ContractTextPanel
+          subjectType="SUPPLY_OFFER"
+          subjectId={offer.id}
+          canEdit={canEdit}
+          attachments={attachmentRows}
+          texts={textRows}
         />
       </section>
 
