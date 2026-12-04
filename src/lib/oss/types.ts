@@ -24,4 +24,6 @@ export interface ObjectStorage {
   upload(input: UploadInput): Promise<UploadResult>;
   getSignedUrl(options: SignedUrlOptions): Promise<string>;
   delete(key: string): Promise<void>;
+  /** Read object bytes (OCR / local serve). Missing key → null. */
+  read(key: string): Promise<Buffer | null>;
 }

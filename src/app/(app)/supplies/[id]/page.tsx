@@ -11,6 +11,7 @@ import { SpecExtractPanel } from "@/components/specs/SpecExtractPanel";
 import { prisma } from "@/lib/db";
 import { requireTradingContext } from "@/lib/auth/require";
 import { canEditRecords } from "@/lib/trading/permissions";
+import { resolveObjectDownloadUrl } from "@/lib/oss";
 import { parseSpecBomRows } from "@/lib/trading/specBom";
 import { SUPPLY_STATUS_LABELS } from "@/lib/trading/statusLabels";
 
@@ -73,17 +74,22 @@ export default async function SupplyDetailPage({
     "货源详情";
   const primaryPackage = offer.packages[0];
 
-  const attachmentRows = offer.attachments.map((a) => ({
-    id: a.id,
-    kind: a.kind,
-    displayTitle: a.displayTitle,
-    fileName: a.fileName,
-    mimeType: a.mimeType,
-    sizeBytes: a.sizeBytes,
-    fileUrl: a.fileUrl,
-    createdAt: a.createdAt.toISOString(),
-    uploadedByLabel: a.uploadedBy.name?.trim() || a.uploadedBy.email,
-  }));
+  const attachmentRows = await Promise.all(
+    offer.attachments.map(async (a) => ({
+      id: a.id,
+      kind: a.kind,
+      displayTitle: a.displayTitle,
+      fileName: a.fileName,
+      mimeType: a.mimeType,
+      sizeBytes: a.sizeBytes,
+      fileUrl: await resolveObjectDownloadUrl({
+        storageKey: a.storageKey,
+        storedUrl: a.fileUrl,
+      }),
+      createdAt: a.createdAt.toISOString(),
+      uploadedByLabel: a.uploadedBy.name?.trim() || a.uploadedBy.email,
+    })),
+  );
 
   const textRows = offer.contractTexts.map((t) => ({
     id: t.id,

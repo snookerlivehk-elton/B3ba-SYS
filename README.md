@@ -78,7 +78,7 @@ npm test
 |------|------|
 | `DATABASE_URL` | 独立 Postgres |
 | `AUTH_SECRET` / `SESSION_COOKIE_NAME` | 独立会话签名 |
-| `OSS_*` | 阿里云 OSS；未配置时本地 `uploads/` stub + `/api/files` |
+| `OSS_*` | 阿里云 OSS（`ali-oss`）；未配置时本地 `uploads/` stub + `/api/files` |
 | `OPENROUTER_*` / `AI_*` | OpenRouter；默认 DeepSeek `deepseek/deepseek-v4.1-flash`；文字校对／SPEC 用 `AI_MODEL_OCR_ASSIST`；图 OCR 用可选 `AI_MODEL_VISION`（无 key 时贴上路径降级） |
 
 ## 路由壳（Phase 0 · 四页 IA）
@@ -107,7 +107,7 @@ Schema **不建** `SalesTeam`／`ContactRequest`／`DealIntent`。建货／客 *
 ## 阿里云部署说明
 
 1. 独立 RDS PostgreSQL → `DATABASE_URL`。
-2. OSS Bucket + `OSS_*`；生产替换 `src/lib/oss/stub.ts`。
+2. OSS Bucket + `OSS_*`（`OSS_ACCESS_KEY_ID`／`SECRET`／`BUCKET` 必填；配齐后走 `ali-oss`，未配则本地 `uploads/` stub）。
 3. ECS／SAE／容器：`npm run build && npm start`；注入密钥。
 4. HTTPS + `NODE_ENV=production`（Cookie `secure`）。
 
