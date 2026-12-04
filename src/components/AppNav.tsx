@@ -19,10 +19,9 @@ export function AppNav({ ctx }: { ctx: TradingContext }) {
         </Link>
         <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
           <span className="app-nav__user">
-            {ctx.name || ctx.email}
-            <br />
-            {roleLabel(ctx.role)}
-            {!ctx.canEdit ? " · 唯读" : ""}
+            {[ctx.name?.trim() || ctx.email, roleLabel(ctx.role), !ctx.canEdit ? "唯读" : null]
+              .filter(Boolean)
+              .join(" · ")}
           </span>
           <form action={logoutAction}>
             <button type="submit" className="app-nav__logout">
