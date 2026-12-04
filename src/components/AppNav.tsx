@@ -26,7 +26,7 @@ export function AppNav({ ctx }: { ctx: TradingContext }) {
           </span>
           <form action={logoutAction}>
             <button type="submit" className="app-nav__logout">
-              退出
+              登出
             </button>
           </form>
         </div>
