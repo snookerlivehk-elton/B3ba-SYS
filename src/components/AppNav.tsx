@@ -15,7 +15,7 @@ export function AppNav({ ctx }: { ctx: TradingContext }) {
     <header className="app-nav">
       <div className="app-nav__top">
         <Link href="/" className="app-nav__brand">
-          B3ba-SYS
+          VH systems
         </Link>
         <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
           <span className="app-nav__user">

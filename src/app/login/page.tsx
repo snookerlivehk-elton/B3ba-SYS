@@ -32,7 +32,7 @@ export default function LoginPage() {
         }}
       >
         <div>
-          <h1 style={{ margin: 0, fontSize: "1.35rem" }}>B3ba-SYS</h1>
+          <h1 style={{ margin: 0, fontSize: "1.35rem" }}>VH systems</h1>
           <p style={{ margin: "0.35rem 0 0", color: "#5a6475", fontSize: "0.9rem" }}>
             独立会话登录（不与 deco_sys SSO 耦合）
           </p>
