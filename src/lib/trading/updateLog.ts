@@ -49,3 +49,76 @@ export function assertSubjectIds(input: AppendUpdateLogInput): void {
     throw new Error("partyId required for PARTY update log");
   }
 }
+
+/** Pure planner: party FIELD_CHANGE rows from a card edit. */
+export function planPartyFieldChangeLogs(args: {
+  partyId: string;
+  actorUserId: string;
+  actorDisplayName: string;
+  changes: Array<{
+    field: string;
+    from: string | null;
+    to: string | null;
+    title: string;
+  }>;
+}): AppendUpdateLogInput[] {
+  return args.changes.map((change) => ({
+    subjectType: "PARTY" as const,
+    partyId: args.partyId,
+    eventType: "FIELD_CHANGE" as const,
+    actorUserId: args.actorUserId,
+    actorDisplayName: args.actorDisplayName,
+    title: change.title,
+    body: null,
+    diff: {
+      field: change.field,
+      from: change.from,
+      to: change.to,
+      changedBy: args.actorDisplayName,
+    },
+  }));
+}
+
+export function planPartyCreatedLog(args: {
+  partyId: string;
+  actorUserId: string;
+  actorDisplayName: string;
+  name: string;
+  roleLabel: string;
+}): AppendUpdateLogInput {
+  return {
+    subjectType: "PARTY",
+    partyId: args.partyId,
+    eventType: "CREATED",
+    actorUserId: args.actorUserId,
+    actorDisplayName: args.actorDisplayName,
+    title: `建立联络人「${args.name}」（${args.roleLabel}）`,
+    body: null,
+    diff: {
+      name: args.name,
+      roleLabel: args.roleLabel,
+      createdBy: args.actorDisplayName,
+    },
+  };
+}
+
+export function planPartyNoteLog(args: {
+  partyId: string;
+  actorUserId: string;
+  actorDisplayName: string;
+  body: string;
+}): AppendUpdateLogInput {
+  return {
+    subjectType: "PARTY",
+    partyId: args.partyId,
+    eventType: "NOTE",
+    actorUserId: args.actorUserId,
+    actorDisplayName: args.actorDisplayName,
+    title: `日志 · ${args.actorDisplayName}`,
+    body: args.body,
+    diff: {
+      kind: "timeline_note",
+      authoredBy: args.actorDisplayName,
+    },
+  };
+}
