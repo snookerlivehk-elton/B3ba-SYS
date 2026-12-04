@@ -1,10 +1,145 @@
+import Link from "next/link";
 import { ShellPage } from "@/components/ShellPage";
+import { IncompleteBadge } from "@/components/supplies/IncompleteBadge";
+import { prisma } from "@/lib/db";
+import { requireTradingContext } from "@/lib/auth/require";
+import { canEditRecords } from "@/lib/trading/permissions";
+import {
+  CUSTOMER_STATUS_LABELS,
+  PARTY_ROLE_LABELS,
+} from "@/lib/trading/statusLabels";
 
-export default function CustomersPage() {
+export default async function CustomersPage() {
+  const ctx = await requireTradingContext();
+  const canEdit = canEditRecords(ctx);
+
+  const leads = await prisma.customerLead.findMany({
+    orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }],
+    include: {
+      party: { select: { name: true, role: true } },
+      createdBy: { select: { name: true, email: true } },
+    },
+  });
+
+  const real = leads.filter((l) => l.status === "REAL");
+  const newest = leads;
+
   return (
     <ShellPage
       title="客源"
-      description="与货源同形状。状态：实客／一般／封存。必选 Party；模版备注 + update log。"
-    />
+      description="与货源同形状。状态：实客／一般／封存。必选 Party；模版备注 ≠ 时间轴日志。Save Gate 无 §5.2b，仅 C1 标题 + 软缺项徽章。"
+    >
+      <div className="party-toolbar">
+        <p className="party-toolbar__meta">
+          共 {leads.length} 笔
+          {real.length > 0 ? ` · 实客 ${real.length}` : ""}
+          {!canEdit ? " · 唯读" : ""}
+        </p>
+        {canEdit ? (
+          <Link href="/customers/new" className="btn-primary">
+            ＋ 建立客源
+          </Link>
+        ) : null}
+      </div>
+
+      {leads.length === 0 ? (
+        <p className="muted">尚无客源。请先建立 Party，再新增客源。</p>
+      ) : (
+        <>
+          {real.length > 0 ? (
+            <section className="party-section">
+              <h2 className="party-section__title">实客</h2>
+              <ul className="party-list">
+                {real.map((lead) => (
+                  <CustomerCard key={`real-${lead.id}`} lead={lead} />
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          <section className="party-section">
+            <h2 className="party-section__title">最新</h2>
+            <ul className="party-list">
+              {newest.map((lead) => (
+                <CustomerCard key={lead.id} lead={lead} />
+              ))}
+            </ul>
+          </section>
+        </>
+      )}
+    </ShellPage>
+  );
+}
+
+function CustomerCard({
+  lead,
+}: {
+  lead: {
+    id: string;
+    title: string;
+    status: keyof typeof CUSTOMER_STATUS_LABELS;
+    companyName: string | null;
+    contactName: string | null;
+    quantityMin: number | null;
+    quantityMax: number | null;
+    targetPrice: number | null;
+    currency: string;
+    isIncomplete: boolean;
+    updatedAt: Date;
+    party: { name: string; role: keyof typeof PARTY_ROLE_LABELS };
+    createdBy: { name: string | null; email: string };
+  };
+}) {
+  const creator = lead.createdBy.name?.trim() || lead.createdBy.email;
+  const headline = lead.title.trim() || lead.companyName || "（无标题）";
+  const qty =
+    lead.quantityMin != null || lead.quantityMax != null
+      ? `数量 ${lead.quantityMin ?? "?"}–${lead.quantityMax ?? "?"}`
+      : null;
+  const price =
+    lead.targetPrice != null
+      ? `目标价 ${lead.targetPrice} ${lead.currency}`
+      : null;
+  const subBits = [lead.companyName, lead.contactName, qty, price].filter(
+    Boolean,
+  );
+
+  return (
+    <li>
+      <Link href={`/customers/${lead.id}`} className="party-card">
+        <div className="party-card__row">
+          <span className="party-card__name">{headline}</span>
+          <span
+            className={
+              lead.status === "REAL"
+                ? "party-card__role customer-status--real"
+                : "party-card__role"
+            }
+          >
+            {CUSTOMER_STATUS_LABELS[lead.status]}
+          </span>
+        </div>
+        {lead.isIncomplete ? (
+          <div style={{ marginTop: "0.4rem" }}>
+            <IncompleteBadge creatorDisplayName={creator} compact />
+          </div>
+        ) : null}
+        <div className="party-card__meta">
+          {lead.party.name}（{PARTY_ROLE_LABELS[lead.party.role]}）
+          {subBits.length > 0 ? ` · ${subBits.join(" · ")}` : ""}
+        </div>
+        <div className="party-card__sub">
+          发起人 {creator} · 更新{" "}
+          {new Intl.DateTimeFormat("zh-HK", {
+            timeZone: "Asia/Hong_Kong",
+            month: "2-digit",
+            day: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: false,
+          }).format(lead.updatedAt)}
+        </div>
+      </Link>
+    </li>
   );
 }
