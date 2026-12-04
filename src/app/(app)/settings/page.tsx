@@ -1,35 +1,134 @@
+import Link from "next/link";
 import { ShellPage } from "@/components/ShellPage";
+import { CurrencyAddForm } from "@/components/settings/CurrencyAddForm";
 import { requireSettingsContext } from "@/lib/auth/require";
 import { prisma } from "@/lib/db";
+import { roleLabel } from "@/lib/trading/permissions";
+import { DEFAULT_CURRENCY_CODE } from "@/lib/trading/settingsCurrency";
 
 export default async function SettingsPage() {
   await requireSettingsContext();
-  const [userCount, editableCount, currencyCount, partyCount] = await Promise.all([
-    prisma.user.count(),
-    prisma.user.count({ where: { canEdit: true } }),
-    prisma.currencyDict.count({ where: { isActive: true } }),
-    prisma.party.count(),
+
+  const [users, currencies, tradeTerms, specCategoryCount] = await Promise.all([
+    prisma.user.findMany({
+      orderBy: [{ role: "asc" }, { email: "asc" }],
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        role: true,
+        canEdit: true,
+        isActive: true,
+        createdAt: true,
+      },
+    }),
+    prisma.currencyDict.findMany({
+      where: { isActive: true },
+      orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
+    }),
+    prisma.tradeTermDict.findMany({
+      where: { isActive: true },
+      orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
+    }),
+    prisma.specCategory.count(),
   ]);
 
-  const openRouterConfigured = Boolean(process.env.OPENROUTER_API_KEY);
-  const ossConfigured = Boolean(
-    process.env.OSS_ACCESS_KEY_ID && process.env.OSS_BUCKET,
-  );
+  const editableCount = users.filter((u) => u.canEdit).length;
 
   return (
     <ShellPage
       title="设定"
-      description="使用者、canEdit、字典／币种 — Phase 0 只读摘要壳（仅 SYS_ADMIN）。"
+      description="仅 SYS_ADMIN：使用者／canEdit、币种与字典。一般使用者无法进入系统设定。"
     >
-      <ul style={{ margin: 0, paddingLeft: "1.1rem", lineHeight: 1.7 }}>
-        <li>
-          使用者：{userCount}（可编辑 {editableCount}）
-        </li>
-        <li>Party：{partyCount}</li>
-        <li>币种字典：{currencyCount}（默认 CNY；Admin 可新增）</li>
-        <li>OpenRouter key：{openRouterConfigured ? "已配置" : "未配置（AI 降级）"}</li>
-        <li>阿里云 OSS：{ossConfigured ? "已配置" : "未配置（使用 stub）"}</li>
-      </ul>
+      <p className="party-toolbar__meta" style={{ marginBottom: "0.85rem" }}>
+        使用者 {users.length}（可编辑 {editableCount}）· 币种 {currencies.length}
+        · 贸易条款 {tradeTerms.length}
+      </p>
+
+      <section className="party-section">
+        <div className="party-toolbar">
+          <h2 className="party-section__title" style={{ margin: 0 }}>
+            使用者
+          </h2>
+          <Link href="/settings/users/new" className="btn-primary btn-primary--inline">
+            ＋ 建立使用者
+          </Link>
+        </div>
+        {users.length === 0 ? (
+          <p className="muted">尚无使用者。</p>
+        ) : (
+          <ul className="party-list">
+            {users.map((user) => (
+              <li key={user.id}>
+                <Link href={`/settings/users/${user.id}`} className="party-card">
+                  <div className="party-card__row">
+                    <span className="party-card__name">
+                      {user.name?.trim() || user.email}
+                    </span>
+                    <span className="party-card__role">{roleLabel(user.role)}</span>
+                  </div>
+                  <div className="party-card__meta">{user.email}</div>
+                  <div className="party-card__sub">
+                    {[
+                      user.canEdit ? "可编辑" : "唯读",
+                      user.isActive ? "启用" : "停用",
+                    ].join(" · ")}
+                  </div>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="party-section">
+        <h2 className="party-section__title">币种字典</h2>
+        <p className="muted" style={{ marginBottom: "0.75rem" }}>
+          默认 {DEFAULT_CURRENCY_CODE}。可新增代码（如 HKD／USD／USDT）。
+        </p>
+        <ul className="settings-dict-list">
+          {currencies.map((c) => (
+            <li key={c.id} className="settings-dict-item">
+              <strong>{c.code}</strong>
+              <span>
+                {c.labelZh}
+                {c.labelEn ? ` · ${c.labelEn}` : ""}
+                {c.code === DEFAULT_CURRENCY_CODE ? " · 默认" : ""}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <CurrencyAddForm />
+      </section>
+
+      <section className="party-section">
+        <h2 className="party-section__title">贸易条款字典</h2>
+        <p className="muted" style={{ marginBottom: "0.75rem" }}>
+          只读壳（schema 已有 TradeTermDict；编辑 UI 后续）。
+        </p>
+        {tradeTerms.length === 0 ? (
+          <p className="muted">尚无条款（请跑 seed）。</p>
+        ) : (
+          <ul className="settings-dict-list">
+            {tradeTerms.map((t) => (
+              <li key={t.id} className="settings-dict-item">
+                <strong>{t.code}</strong>
+                <span>
+                  {t.labelZh}
+                  {t.labelEn ? ` · ${t.labelEn}` : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="party-section">
+        <h2 className="party-section__title">规格分类（SpecCategory）</h2>
+        <p className="muted">
+          Schema stub：目前 {specCategoryCount} 笔分类。属性字典编辑后续迭代。
+        </p>
+      </section>
     </ShellPage>
   );
 }
