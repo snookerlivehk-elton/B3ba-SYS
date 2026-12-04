@@ -36,6 +36,7 @@ export async function loginAction(
     email: user.email,
     role: user.role,
     name: user.name,
+    canEdit: user.canEdit,
   });
   await setSessionCookie(token);
   redirect("/");

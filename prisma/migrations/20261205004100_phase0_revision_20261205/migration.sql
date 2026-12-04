@@ -1,11 +1,20 @@
+-- CreateSchema
+CREATE SCHEMA IF NOT EXISTS "public";
+
 -- CreateEnum
 CREATE TYPE "AppRole" AS ENUM ('SYS_ADMIN', 'USER');
 
 -- CreateEnum
-CREATE TYPE "LeadStatus" AS ENUM ('ACTIVE', 'PAUSED', 'CLOSED', 'ARCHIVED');
+CREATE TYPE "PartyRole" AS ENUM ('SUPPLIER', 'INTERMEDIARY');
 
 -- CreateEnum
-CREATE TYPE "TimelineEventType" AS ENUM ('CREATED', 'FIELD_CHANGE', 'STATUS_CHANGE', 'NOTE', 'ATTACHMENT', 'VIEW', 'MATCH_REFRESH', 'CONTRACT_SLOT', 'CONTRACT_VERIFY', 'OWNER_TRANSFER', 'SYSTEM');
+CREATE TYPE "SupplyStatus" AS ENUM ('CURRENT', 'HOT', 'SOLD', 'CLOSED');
+
+-- CreateEnum
+CREATE TYPE "CustomerStatus" AS ENUM ('REAL', 'GENERAL', 'ARCHIVED');
+
+-- CreateEnum
+CREATE TYPE "TimelineEventType" AS ENUM ('CREATED', 'FIELD_CHANGE', 'STATUS_CHANGE', 'NOTE', 'TEMPLATE_NOTE_CHANGE', 'ATTACHMENT', 'VIEW', 'MATCH_REFRESH', 'CONTRACT_SLOT', 'CONTRACT_VERIFY', 'OWNER_TRANSFER', 'SYSTEM');
 
 -- CreateEnum
 CREATE TYPE "TimelineVisibility" AS ENUM ('INTERNAL', 'SHARED', 'PUBLIC');
@@ -20,6 +29,7 @@ CREATE TABLE "User" (
     "name" TEXT,
     "passwordHash" TEXT NOT NULL,
     "role" "AppRole" NOT NULL DEFAULT 'USER',
+    "canEdit" BOOLEAN NOT NULL DEFAULT true,
     "isActive" BOOLEAN NOT NULL DEFAULT true,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
@@ -78,10 +88,28 @@ CREATE TABLE "CurrencyDict" (
 );
 
 -- CreateTable
+CREATE TABLE "Party" (
+    "id" TEXT NOT NULL,
+    "role" "PartyRole" NOT NULL,
+    "name" TEXT NOT NULL,
+    "contactName" TEXT,
+    "contactPhone" TEXT,
+    "contactEmail" TEXT,
+    "address" TEXT,
+    "createdByUserId" TEXT NOT NULL,
+    "lastTimelineAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "Party_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "CustomerLead" (
     "id" TEXT NOT NULL,
-    "ownerUserId" TEXT NOT NULL,
-    "status" "LeadStatus" NOT NULL DEFAULT 'ACTIVE',
+    "partyId" TEXT NOT NULL,
+    "createdByUserId" TEXT NOT NULL,
+    "status" "CustomerStatus" NOT NULL DEFAULT 'GENERAL',
     "title" TEXT NOT NULL,
     "companyName" TEXT,
     "contactName" TEXT,
@@ -91,7 +119,7 @@ CREATE TABLE "CustomerLead" (
     "quantityMax" DOUBLE PRECISION,
     "targetPrice" DOUBLE PRECISION,
     "currency" TEXT NOT NULL DEFAULT 'CNY',
-    "note" TEXT,
+    "templateNote" TEXT,
     "specValues" JSONB NOT NULL DEFAULT '{}',
     "tradeTermCodes" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "lastTimelineAt" TIMESTAMP(3),
@@ -104,8 +132,9 @@ CREATE TABLE "CustomerLead" (
 -- CreateTable
 CREATE TABLE "SupplyOffer" (
     "id" TEXT NOT NULL,
-    "ownerUserId" TEXT NOT NULL,
-    "status" "LeadStatus" NOT NULL DEFAULT 'ACTIVE',
+    "partyId" TEXT NOT NULL,
+    "createdByUserId" TEXT NOT NULL,
+    "status" "SupplyStatus" NOT NULL DEFAULT 'CURRENT',
     "title" TEXT,
     "listingCode" TEXT,
     "channelName" TEXT,
@@ -146,7 +175,7 @@ CREATE TABLE "SupplyOffer" (
     "contactName" TEXT,
     "contactPhone" TEXT,
     "contactEmail" TEXT,
-    "note" TEXT,
+    "templateNote" TEXT,
     "specValues" JSONB,
     "tradeTermCodes" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "isIncomplete" BOOLEAN NOT NULL DEFAULT false,
@@ -199,8 +228,9 @@ CREATE TABLE "TradingTimelineEntry" (
     "subjectType" TEXT NOT NULL,
     "customerLeadId" TEXT,
     "supplyOfferId" TEXT,
+    "partyId" TEXT,
     "eventType" "TimelineEventType" NOT NULL,
-    "visibility" "TimelineVisibility" NOT NULL DEFAULT 'INTERNAL',
+    "visibility" "TimelineVisibility" NOT NULL DEFAULT 'PUBLIC',
     "title" TEXT,
     "body" TEXT,
     "diff" JSONB,
@@ -222,13 +252,14 @@ CREATE TABLE "TradingAttachment" (
     "timelineId" TEXT NOT NULL,
     "customerLeadId" TEXT,
     "supplyOfferId" TEXT,
+    "partyId" TEXT,
     "contractSlotId" TEXT,
     "storageKey" TEXT,
     "fileUrl" TEXT NOT NULL,
     "fileName" TEXT NOT NULL,
     "mimeType" TEXT,
     "sizeBytes" INTEGER NOT NULL,
-    "visibility" "TimelineVisibility" NOT NULL DEFAULT 'INTERNAL',
+    "visibility" "TimelineVisibility" NOT NULL DEFAULT 'PUBLIC',
     "uploadedById" TEXT NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -352,10 +383,22 @@ CREATE UNIQUE INDEX "TradeTermDict_code_key" ON "TradeTermDict"("code");
 CREATE UNIQUE INDEX "CurrencyDict_code_key" ON "CurrencyDict"("code");
 
 -- CreateIndex
+CREATE INDEX "Party_role_name_idx" ON "Party"("role", "name");
+
+-- CreateIndex
+CREATE INDEX "Party_createdByUserId_idx" ON "Party"("createdByUserId");
+
+-- CreateIndex
+CREATE INDEX "Party_lastTimelineAt_idx" ON "Party"("lastTimelineAt");
+
+-- CreateIndex
 CREATE INDEX "CustomerLead_status_updatedAt_idx" ON "CustomerLead"("status", "updatedAt");
 
 -- CreateIndex
-CREATE INDEX "CustomerLead_ownerUserId_idx" ON "CustomerLead"("ownerUserId");
+CREATE INDEX "CustomerLead_partyId_idx" ON "CustomerLead"("partyId");
+
+-- CreateIndex
+CREATE INDEX "CustomerLead_createdByUserId_idx" ON "CustomerLead"("createdByUserId");
 
 -- CreateIndex
 CREATE INDEX "CustomerLead_lastTimelineAt_idx" ON "CustomerLead"("lastTimelineAt");
@@ -364,7 +407,10 @@ CREATE INDEX "CustomerLead_lastTimelineAt_idx" ON "CustomerLead"("lastTimelineAt
 CREATE INDEX "SupplyOffer_status_updatedAt_idx" ON "SupplyOffer"("status", "updatedAt");
 
 -- CreateIndex
-CREATE INDEX "SupplyOffer_ownerUserId_idx" ON "SupplyOffer"("ownerUserId");
+CREATE INDEX "SupplyOffer_partyId_idx" ON "SupplyOffer"("partyId");
+
+-- CreateIndex
+CREATE INDEX "SupplyOffer_createdByUserId_idx" ON "SupplyOffer"("createdByUserId");
 
 -- CreateIndex
 CREATE INDEX "SupplyOffer_isIncomplete_idx" ON "SupplyOffer"("isIncomplete");
@@ -382,6 +428,9 @@ CREATE INDEX "TradingTimelineEntry_customerLeadId_createdAt_idx" ON "TradingTime
 CREATE INDEX "TradingTimelineEntry_supplyOfferId_createdAt_idx" ON "TradingTimelineEntry"("supplyOfferId", "createdAt");
 
 -- CreateIndex
+CREATE INDEX "TradingTimelineEntry_partyId_createdAt_idx" ON "TradingTimelineEntry"("partyId", "createdAt");
+
+-- CreateIndex
 CREATE INDEX "TradingTimelineEntry_actorUserId_createdAt_idx" ON "TradingTimelineEntry"("actorUserId", "createdAt");
 
 -- CreateIndex
@@ -395,6 +444,9 @@ CREATE INDEX "TradingAttachment_customerLeadId_idx" ON "TradingAttachment"("cust
 
 -- CreateIndex
 CREATE INDEX "TradingAttachment_supplyOfferId_idx" ON "TradingAttachment"("supplyOfferId");
+
+-- CreateIndex
+CREATE INDEX "TradingAttachment_partyId_idx" ON "TradingAttachment"("partyId");
 
 -- CreateIndex
 CREATE INDEX "TradingAttachment_contractSlotId_idx" ON "TradingAttachment"("contractSlotId");
@@ -436,10 +488,19 @@ CREATE INDEX "SupplyClientReport_supplyOfferId_createdAt_idx" ON "SupplyClientRe
 ALTER TABLE "SpecAttribute" ADD CONSTRAINT "SpecAttribute_categoryId_fkey" FOREIGN KEY ("categoryId") REFERENCES "SpecCategory"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "CustomerLead" ADD CONSTRAINT "CustomerLead_ownerUserId_fkey" FOREIGN KEY ("ownerUserId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Party" ADD CONSTRAINT "Party_createdByUserId_fkey" FOREIGN KEY ("createdByUserId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "SupplyOffer" ADD CONSTRAINT "SupplyOffer_ownerUserId_fkey" FOREIGN KEY ("ownerUserId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "CustomerLead" ADD CONSTRAINT "CustomerLead_partyId_fkey" FOREIGN KEY ("partyId") REFERENCES "Party"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "CustomerLead" ADD CONSTRAINT "CustomerLead_createdByUserId_fkey" FOREIGN KEY ("createdByUserId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "SupplyOffer" ADD CONSTRAINT "SupplyOffer_partyId_fkey" FOREIGN KEY ("partyId") REFERENCES "Party"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "SupplyOffer" ADD CONSTRAINT "SupplyOffer_createdByUserId_fkey" FOREIGN KEY ("createdByUserId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "SupplyPricePackage" ADD CONSTRAINT "SupplyPricePackage_supplyOfferId_fkey" FOREIGN KEY ("supplyOfferId") REFERENCES "SupplyOffer"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -451,6 +512,9 @@ ALTER TABLE "TradingTimelineEntry" ADD CONSTRAINT "TradingTimelineEntry_customer
 ALTER TABLE "TradingTimelineEntry" ADD CONSTRAINT "TradingTimelineEntry_supplyOfferId_fkey" FOREIGN KEY ("supplyOfferId") REFERENCES "SupplyOffer"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "TradingTimelineEntry" ADD CONSTRAINT "TradingTimelineEntry_partyId_fkey" FOREIGN KEY ("partyId") REFERENCES "Party"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "TradingTimelineEntry" ADD CONSTRAINT "TradingTimelineEntry_actorUserId_fkey" FOREIGN KEY ("actorUserId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -458,6 +522,9 @@ ALTER TABLE "TradingAttachment" ADD CONSTRAINT "TradingAttachment_timelineId_fke
 
 -- AddForeignKey
 ALTER TABLE "TradingAttachment" ADD CONSTRAINT "TradingAttachment_uploadedById_fkey" FOREIGN KEY ("uploadedById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "TradingAttachment" ADD CONSTRAINT "TradingAttachment_partyId_fkey" FOREIGN KEY ("partyId") REFERENCES "Party"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "MatchHit" ADD CONSTRAINT "MatchHit_supplyOfferId_fkey" FOREIGN KEY ("supplyOfferId") REFERENCES "SupplyOffer"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -491,3 +558,4 @@ ALTER TABLE "SupplyClientReport" ADD CONSTRAINT "SupplyClientReport_supplyOfferI
 
 -- AddForeignKey
 ALTER TABLE "SupplyClientReport" ADD CONSTRAINT "SupplyClientReport_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+

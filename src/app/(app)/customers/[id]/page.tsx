@@ -8,7 +8,7 @@ export default async function CustomerDetailPage({
   const { id } = await params;
   return (
     <ShellPage title="客源详情" description={`Phase 0 壳 · customerLeadId=${id}`}>
-      <p style={{ margin: 0 }}>他人仅非 PII；companyName 完全遮罩（****）。</p>
+      <p style={{ margin: 0 }}>公开可看；canEdit 可编；变更入 update log。</p>
     </ShellPage>
   );
 }

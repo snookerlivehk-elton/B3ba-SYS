@@ -15,46 +15,39 @@ export function isSysAdmin(ctx: Pick<TradingContext, "role" | "isSysAdmin">): bo
   return ctx.isSysAdmin || ctx.role === "SYS_ADMIN";
 }
 
-export function isOwner(
-  ctx: Pick<TradingContext, "userId">,
-  ownerUserId: string,
+/**
+ * 2026-12-05: all authenticated members may view all supplies/customers/parties.
+ * R5 non-PII / company-name full-mask is no longer the MVP default.
+ */
+export function canViewRecords(
+  ctx: Pick<TradingContext, "userId" | "tradingActive">,
 ): boolean {
-  return ctx.userId === ownerUserId;
+  return Boolean(ctx.userId);
 }
 
-/** Owner or SYS_ADMIN see full resource; others get non-PII projection. */
-export function canViewFullRecord(
-  ctx: Pick<TradingContext, "userId" | "role" | "isSysAdmin">,
-  ownerUserId: string,
+/** Edit supplies/customers/parties when canEdit (SYS_ADMIN also may edit). */
+export function canEditRecords(
+  ctx: Pick<TradingContext, "canEdit" | "role" | "isSysAdmin">,
 ): boolean {
-  return isSysAdmin(ctx) || isOwner(ctx, ownerUserId);
+  return ctx.canEdit === true || isSysAdmin(ctx);
 }
 
-export function canManageAdminSettings(
+export function canManageSettings(
   ctx: Pick<TradingContext, "role" | "isSysAdmin">,
 ): boolean {
   return isSysAdmin(ctx);
 }
 
-/** Client supply reports: Owner of that supply or Admin (R6). */
-export function canCreateClientSupplyReport(
-  ctx: Pick<TradingContext, "userId" | "role" | "isSysAdmin">,
-  supplyOwnerUserId: string,
+/** @deprecated alias — Settings only for SYS_ADMIN */
+export function canManageAdminSettings(
+  ctx: Pick<TradingContext, "role" | "isSysAdmin">,
 ): boolean {
-  return canViewFullRecord(ctx, supplyOwnerUserId);
-}
-
-/** Deal desk / verify: Owner of the supply (or Admin for audit/support). */
-export function canOperateContractSlot(
-  ctx: Pick<TradingContext, "userId" | "role" | "isSysAdmin">,
-  supplyOwnerUserId: string,
-): boolean {
-  return canViewFullRecord(ctx, supplyOwnerUserId);
+  return canManageSettings(ctx);
 }
 
 /**
  * Slot isolation: body.supplyOfferId must match slot.supplyOfferId.
- * Rejects cross-offer slotIds (R6 / §8.3).
+ * Kept for later ContractSlot work.
  */
 export function assertSlotBelongsToSupply(args: {
   slotSupplyOfferId: string;
@@ -69,34 +62,25 @@ export function assertSlotBelongsToSupply(args: {
   }
 }
 
-export function assertCanAccessAdmin(ctx: TradingContext): void {
-  if (!canManageAdminSettings(ctx)) {
+export function assertCanAccessSettings(ctx: TradingContext): void {
+  if (!canManageSettings(ctx)) {
     throw new PermissionError("FORBIDDEN", "System settings require SYS_ADMIN");
   }
 }
 
-export function assertCanCreateClientReport(
-  ctx: TradingContext,
-  supplyOwnerUserId: string,
-): void {
-  if (!canCreateClientSupplyReport(ctx, supplyOwnerUserId)) {
-    throw new PermissionError(
-      "FORBIDDEN",
-      "Client supply report is limited to the offer owner and SYS_ADMIN",
-    );
+/** @deprecated use assertCanAccessSettings */
+export function assertCanAccessAdmin(ctx: TradingContext): void {
+  assertCanAccessSettings(ctx);
+}
+
+export function assertCanEdit(ctx: TradingContext): void {
+  if (!canEditRecords(ctx)) {
+    throw new PermissionError("FORBIDDEN", "Edit permission is disabled for this user");
   }
 }
 
-export function assertCanOperateSlot(
-  ctx: TradingContext,
-  supplyOwnerUserId: string,
-): void {
-  if (!canOperateContractSlot(ctx, supplyOwnerUserId)) {
-    throw new PermissionError(
-      "FORBIDDEN",
-      "Contract slot operations require offer ownership or SYS_ADMIN",
-    );
-  }
+export function assertCanOperateSlot(ctx: TradingContext): void {
+  assertCanEdit(ctx);
 }
 
 export function requireTradingContextFrom(

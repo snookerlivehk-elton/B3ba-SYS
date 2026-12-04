@@ -3,10 +3,11 @@ import type { TradingContext } from "@/lib/auth/types";
 import { logoutAction } from "@/app/actions/auth";
 import { roleLabel } from "@/lib/trading/permissions";
 
+/** Primary IA = 4 pages only (2026-12-05). Matching is not primary nav. */
 const links = [
   { href: "/supplies", label: "货源" },
   { href: "/customers", label: "客源" },
-  { href: "/matches", label: "匹配" },
+  { href: "/parties", label: "供货商·中介人" },
 ] as const;
 
 export function AppNav({ ctx }: { ctx: TradingContext }) {
@@ -31,13 +32,14 @@ export function AppNav({ ctx }: { ctx: TradingContext }) {
           </Link>
         ))}
         {ctx.isSysAdmin ? (
-          <Link href="/admin" style={{ color: "#2b3445", textDecoration: "none" }}>
-            管理
+          <Link href="/settings" style={{ color: "#2b3445", textDecoration: "none" }}>
+            设定
           </Link>
         ) : null}
       </nav>
       <span style={{ fontSize: "0.875rem", color: "#5a6475" }}>
         {ctx.name || ctx.email} · {roleLabel(ctx.role)}
+        {!ctx.canEdit ? " · 唯读" : ""}
       </span>
       <form action={logoutAction}>
         <button type="submit" style={{ cursor: "pointer" }}>

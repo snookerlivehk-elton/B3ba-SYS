@@ -1,0 +1,51 @@
+/**
+ * Update-log helpers for supply / customer / party.
+ * Chronological who / what / when via TradingTimelineEntry.
+ */
+
+import type { TimelineEventType } from "@prisma/client";
+import { templateNoteChangeTitle } from "./visibility";
+
+export type UpdateLogSubjectType = "SUPPLY_OFFER" | "CUSTOMER_LEAD" | "PARTY";
+
+export type AppendUpdateLogInput = {
+  subjectType: UpdateLogSubjectType;
+  supplyOfferId?: string | null;
+  customerLeadId?: string | null;
+  partyId?: string | null;
+  eventType: TimelineEventType;
+  actorUserId: string;
+  actorDisplayName: string;
+  title?: string | null;
+  body?: string | null;
+  diff?: Record<string, unknown> | null;
+};
+
+/** Build a TEMPLATE_NOTE_CHANGE entry title/diff. */
+export function buildTemplateNoteChange(args: {
+  actorDisplayName: string;
+  from: string | null | undefined;
+  to: string | null | undefined;
+}): Pick<AppendUpdateLogInput, "eventType" | "title" | "diff"> {
+  return {
+    eventType: "TEMPLATE_NOTE_CHANGE",
+    title: templateNoteChangeTitle(args.actorDisplayName),
+    diff: {
+      field: "templateNote",
+      from: args.from ?? null,
+      to: args.to ?? null,
+    },
+  };
+}
+
+export function assertSubjectIds(input: AppendUpdateLogInput): void {
+  if (input.subjectType === "SUPPLY_OFFER" && !input.supplyOfferId) {
+    throw new Error("supplyOfferId required for SUPPLY_OFFER update log");
+  }
+  if (input.subjectType === "CUSTOMER_LEAD" && !input.customerLeadId) {
+    throw new Error("customerLeadId required for CUSTOMER_LEAD update log");
+  }
+  if (input.subjectType === "PARTY" && !input.partyId) {
+    throw new Error("partyId required for PARTY update log");
+  }
+}

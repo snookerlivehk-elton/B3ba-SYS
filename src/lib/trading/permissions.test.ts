@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { TradingContext } from "@/lib/auth/types";
 import {
   PermissionError,
-  assertCanAccessAdmin,
-  assertCanCreateClientReport,
+  assertCanAccessSettings,
+  assertCanEdit,
   assertSlotBelongsToSupply,
-  canCreateClientSupplyReport,
-  canManageAdminSettings,
-  canViewFullRecord,
+  canEditRecords,
+  canManageSettings,
+  canViewRecords,
   requireTradingContextFrom,
 } from "./permissions";
 import { assertContractActionIsolation } from "./contractSlot";
@@ -19,35 +19,35 @@ function ctx(
     email: `${partial.userId}@demo`,
     name: null,
     isSysAdmin: partial.role === "SYS_ADMIN",
+    canEdit: partial.canEdit ?? true,
     tradingActive: true,
     ...partial,
   };
 }
 
-describe("permissions", () => {
-  const admin = ctx({ userId: "admin", role: "SYS_ADMIN" });
-  const owner = ctx({ userId: "owner", role: "USER" });
-  const other = ctx({ userId: "other", role: "USER" });
+describe("permissions (2026-12-05 public + canEdit)", () => {
+  const admin = ctx({ userId: "admin", role: "SYS_ADMIN", canEdit: true });
+  const editor = ctx({ userId: "editor", role: "USER", canEdit: true });
+  const reader = ctx({ userId: "reader", role: "USER", canEdit: false });
 
-  it("lets owner and admin view full records; other users cannot", () => {
-    expect(canViewFullRecord(owner, "owner")).toBe(true);
-    expect(canViewFullRecord(admin, "owner")).toBe(true);
-    expect(canViewFullRecord(other, "owner")).toBe(false);
+  it("lets every authenticated member view records", () => {
+    expect(canViewRecords(editor)).toBe(true);
+    expect(canViewRecords(reader)).toBe(true);
+    expect(canViewRecords(admin)).toBe(true);
   });
 
-  it("restricts admin settings to SYS_ADMIN", () => {
-    expect(canManageAdminSettings(admin)).toBe(true);
-    expect(canManageAdminSettings(owner)).toBe(false);
-    expect(() => assertCanAccessAdmin(owner)).toThrow(PermissionError);
+  it("gates edits on canEdit; SYS_ADMIN may edit", () => {
+    expect(canEditRecords(editor)).toBe(true);
+    expect(canEditRecords(reader)).toBe(false);
+    expect(canEditRecords(admin)).toBe(true);
+    expect(() => assertCanEdit(reader)).toThrow(/Edit permission/);
+    expect(() => assertCanEdit(editor)).not.toThrow();
   });
 
-  it("allows client supply report only for owner or admin (R6)", () => {
-    expect(canCreateClientSupplyReport(owner, "owner")).toBe(true);
-    expect(canCreateClientSupplyReport(admin, "owner")).toBe(true);
-    expect(canCreateClientSupplyReport(other, "owner")).toBe(false);
-    expect(() => assertCanCreateClientReport(other, "owner")).toThrow(
-      /Client supply report/,
-    );
+  it("restricts settings to SYS_ADMIN", () => {
+    expect(canManageSettings(admin)).toBe(true);
+    expect(canManageSettings(editor)).toBe(false);
+    expect(() => assertCanAccessSettings(editor)).toThrow(PermissionError);
   });
 
   it("rejects cross-supply slot ids", () => {
@@ -60,11 +60,11 @@ describe("permissions", () => {
     ).toThrow(/does not belong/);
   });
 
-  it("enforces contract action isolation across supplies", () => {
+  it("enforces contract action isolation and canEdit", () => {
     expect(() =>
       assertContractActionIsolation({
-        ctx: owner,
-        supply: { id: "supply-a", ownerUserId: "owner" },
+        ctx: editor,
+        supply: { id: "supply-a", createdByUserId: "other" },
         slot: { id: "slot-1", supplyOfferId: "supply-b" },
         bodySupplyOfferId: "supply-a",
         bodySlotId: "slot-1",
@@ -73,20 +73,20 @@ describe("permissions", () => {
 
     expect(() =>
       assertContractActionIsolation({
-        ctx: other,
-        supply: { id: "supply-a", ownerUserId: "owner" },
+        ctx: reader,
+        supply: { id: "supply-a", createdByUserId: "other" },
         slot: { id: "slot-1", supplyOfferId: "supply-a" },
         bodySupplyOfferId: "supply-a",
         bodySlotId: "slot-1",
       }),
-    ).toThrow(/ownership/);
+    ).toThrow(/Edit permission/);
   });
 
-  it("accepts matching supply+slot for the owner", () => {
+  it("accepts matching supply+slot for an editor", () => {
     expect(() =>
       assertContractActionIsolation({
-        ctx: owner,
-        supply: { id: "supply-a", ownerUserId: "owner" },
+        ctx: editor,
+        supply: { id: "supply-a", createdByUserId: "anyone" },
         slot: { id: "slot-1", supplyOfferId: "supply-a" },
         bodySupplyOfferId: "supply-a",
         bodySlotId: "slot-1",

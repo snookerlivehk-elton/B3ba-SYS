@@ -1,4 +1,4 @@
-import { PrismaClient, AppRole } from "@prisma/client";
+import { AppRole, PartyRole, PrismaClient } from "@prisma/client";
 import { hashSync } from "bcryptjs";
 
 const prisma = new PrismaClient();
@@ -10,44 +10,72 @@ async function main() {
 
   const admin = await prisma.user.upsert({
     where: { email: "admin@demo" },
-    update: { role: AppRole.SYS_ADMIN, passwordHash, isActive: true, name: "系统管理员" },
+    update: {
+      role: AppRole.SYS_ADMIN,
+      passwordHash,
+      isActive: true,
+      canEdit: true,
+      name: "系统管理员",
+    },
     create: {
       email: "admin@demo",
       name: "系统管理员",
       role: AppRole.SYS_ADMIN,
+      canEdit: true,
       passwordHash,
     },
   });
 
   const userA = await prisma.user.upsert({
     where: { email: "user-a@demo" },
-    update: { role: AppRole.USER, passwordHash, isActive: true, name: "业务用户 A" },
+    update: {
+      role: AppRole.USER,
+      passwordHash,
+      isActive: true,
+      canEdit: true,
+      name: "业务用户 A",
+    },
     create: {
       email: "user-a@demo",
       name: "业务用户 A",
       role: AppRole.USER,
+      canEdit: true,
       passwordHash,
     },
   });
 
   const userB = await prisma.user.upsert({
     where: { email: "user-b@demo" },
-    update: { role: AppRole.USER, passwordHash, isActive: true, name: "业务用户 B" },
+    update: {
+      role: AppRole.USER,
+      passwordHash,
+      isActive: true,
+      canEdit: true,
+      name: "业务用户 B",
+    },
     create: {
       email: "user-b@demo",
       name: "业务用户 B",
       role: AppRole.USER,
+      canEdit: true,
       passwordHash,
     },
   });
 
   const userC = await prisma.user.upsert({
     where: { email: "user-c@demo" },
-    update: { role: AppRole.USER, passwordHash, isActive: true, name: "业务用户 C" },
+    update: {
+      role: AppRole.USER,
+      passwordHash,
+      isActive: true,
+      canEdit: false,
+      name: "业务用户 C（唯读）",
+    },
     create: {
       email: "user-c@demo",
-      name: "业务用户 C",
+      name: "业务用户 C（唯读）",
       role: AppRole.USER,
+      canEdit: false,
       passwordHash,
     },
   });
@@ -84,11 +112,53 @@ async function main() {
     });
   }
 
+  const partySupplier = await prisma.party.upsert({
+    where: { id: "00000000-0000-4000-8000-000000000001" },
+    update: {
+      role: PartyRole.SUPPLIER,
+      name: "诚渊供应链",
+      contactName: "王经理",
+      contactPhone: "+852-90001111",
+      createdByUserId: admin.id,
+    },
+    create: {
+      id: "00000000-0000-4000-8000-000000000001",
+      role: PartyRole.SUPPLIER,
+      name: "诚渊供应链",
+      contactName: "王经理",
+      contactPhone: "+852-90001111",
+      createdByUserId: admin.id,
+    },
+  });
+
+  const partyIntermediary = await prisma.party.upsert({
+    where: { id: "00000000-0000-4000-8000-000000000002" },
+    update: {
+      role: PartyRole.INTERMEDIARY,
+      name: "星河中介",
+      contactName: "李中介",
+      contactPhone: "+86-13900000000",
+      createdByUserId: userA.id,
+    },
+    create: {
+      id: "00000000-0000-4000-8000-000000000002",
+      role: PartyRole.INTERMEDIARY,
+      name: "星河中介",
+      contactName: "李中介",
+      contactPhone: "+86-13900000000",
+      createdByUserId: userA.id,
+    },
+  });
+
   console.log("Seeded users:", {
     admin: admin.email,
     userA: userA.email,
     userB: userB.email,
-    userC: userC.email,
+    userC: `${userC.email} (canEdit=false)`,
+  });
+  console.log("Seeded parties:", {
+    supplier: partySupplier.name,
+    intermediary: partyIntermediary.name,
   });
   console.log("Demo password for all seed users:", DEMO_PASSWORD);
   console.log("Currencies: CNY, HKD, USD, USDT");

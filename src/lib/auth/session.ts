@@ -23,6 +23,7 @@ export async function createSessionToken(payload: SessionPayload): Promise<strin
     email: payload.email,
     role: payload.role,
     name: payload.name,
+    canEdit: payload.canEdit,
   })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(payload.userId)
@@ -42,6 +43,7 @@ export async function verifySessionToken(
       email: payload.email,
       role: payload.role as AppRole,
       name: (payload.name as string | null) ?? null,
+      canEdit: payload.canEdit !== false,
     };
   } catch {
     return null;
@@ -78,6 +80,7 @@ export function toTradingContext(session: SessionPayload): TradingContext {
     name: session.name,
     role: session.role,
     isSysAdmin: session.role === "SYS_ADMIN",
+    canEdit: session.canEdit,
     tradingActive: true,
   };
 }

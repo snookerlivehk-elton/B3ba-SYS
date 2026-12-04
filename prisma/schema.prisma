@@ -1,5 +1,6 @@
-// Phase 0 schema — electronics trading system (R2b-1.0 / R6)
-// Intentionally omits: SalesTeam, ContactRequest, DealIntent, TradingMembership
+// Phase 0 scaffold — aligned to product revision 2026-12-05
+// Omits: SalesTeam, ContactRequest, DealIntent, TradingMembership
+// MatchHit / ContractSlot kept in schema for later; not primary nav
 
 generator client {
   provider = "prisma-client-js"
@@ -15,10 +16,24 @@ enum AppRole {
   USER
 }
 
-enum LeadStatus {
-  ACTIVE
-  PAUSED
+/// 供貨商｜中介人
+enum PartyRole {
+  SUPPLIER
+  INTERMEDIARY
+}
+
+/// 現行盤／熱門盤／已售／封盤
+enum SupplyStatus {
+  CURRENT
+  HOT
+  SOLD
   CLOSED
+}
+
+/// 實客／一般／封存
+enum CustomerStatus {
+  REAL
+  GENERAL
   ARCHIVED
 }
 
@@ -26,7 +41,8 @@ enum TimelineEventType {
   CREATED
   FIELD_CHANGE
   STATUS_CHANGE
-  NOTE
+  NOTE // timeline journal text (≠ templateNote)
+  TEMPLATE_NOTE_CHANGE // template body note; log as「備注 changed by X」
   ATTACHMENT
   VIEW
   MATCH_REFRESH
@@ -38,7 +54,7 @@ enum TimelineEventType {
 
 enum TimelineVisibility {
   INTERNAL
-  SHARED // reserved; MVP does not share across users
+  SHARED
   PUBLIC
 }
 
@@ -57,18 +73,21 @@ model User {
   name         String?
   passwordHash String
   role         AppRole  @default(USER)
+  /// When false, member is read-only on supplies/customers/parties
+  canEdit      Boolean  @default(true)
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  ownedLeads      CustomerLead[]
-  ownedOffers     SupplyOffer[]
-  timelineActs    TradingTimelineEntry[] @relation("TimelineActor")
-  uploadedFiles   TradingAttachment[]    @relation("AttachmentUploader")
-  slotVersions    ContractSlotVersion[]  @relation("SlotVersionAuthor")
-  dealContracts   DealContract[]         @relation("DealAuthor")
+  createdLeads    CustomerLead[]           @relation("LeadCreator")
+  createdOffers   SupplyOffer[]            @relation("OfferCreator")
+  createdParties  Party[]                  @relation("PartyCreator")
+  timelineActs    TradingTimelineEntry[]   @relation("TimelineActor")
+  uploadedFiles   TradingAttachment[]      @relation("AttachmentUploader")
+  slotVersions    ContractSlotVersion[]    @relation("SlotVersionAuthor")
+  dealContracts   DealContract[]           @relation("DealAuthor")
   signedSubs      SignedContractSubmission[] @relation("SignedUploader")
-  clientReports   SupplyClientReport[]   @relation("ReportAuthor")
+  clientReports   SupplyClientReport[]     @relation("ReportAuthor")
 }
 
 model SpecCategory {
@@ -114,89 +133,121 @@ model CurrencyDict {
   sortOrder Int     @default(0)
 }
 
-model CustomerLead {
-  id             String     @id @default(uuid())
-  ownerUserId    String
-  status         LeadStatus @default(ACTIVE)
-  title          String
-  companyName    String?
-  contactName    String?
-  contactPhone   String?
-  contactEmail   String?
-  quantityMin    Float?
-  quantityMax    Float?
-  targetPrice    Float?
-  currency       String     @default("CNY")
-  note           String?
-  specValues     Json       @default("{}")
-  tradeTermCodes String[]   @default([])
-  lastTimelineAt DateTime?
-  createdAt      DateTime   @default(now())
-  updatedAt      DateTime   @updatedAt
+/// 供貨商／中介人名單（Party）
+model Party {
+  id              String    @id @default(uuid())
+  role            PartyRole
+  name            String
+  contactName     String?
+  contactPhone    String?
+  contactEmail    String?
+  address         String?
+  createdByUserId String
+  lastTimelineAt  DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
-  owner           User                   @relation(fields: [ownerUserId], references: [id])
+  createdBy       User                   @relation("PartyCreator", fields: [createdByUserId], references: [id])
+  supplies        SupplyOffer[]
+  customers       CustomerLead[]
+  timelineEntries TradingTimelineEntry[]
+  attachments     TradingAttachment[]
+
+  @@index([role, name])
+  @@index([createdByUserId])
+  @@index([lastTimelineAt])
+}
+
+model CustomerLead {
+  id              String         @id @default(uuid())
+  partyId         String
+  createdByUserId String
+  status          CustomerStatus @default(GENERAL)
+  title           String
+  companyName     String?
+  contactName     String?
+  contactPhone    String?
+  contactEmail    String?
+  quantityMin     Float?
+  quantityMax     Float?
+  targetPrice     Float?
+  currency        String         @default("CNY")
+  /// Template body note (模版本體備注) — ≠ timeline NOTE
+  templateNote    String?
+  specValues      Json           @default("{}")
+  tradeTermCodes  String[]       @default([])
+  lastTimelineAt  DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  party           Party                  @relation(fields: [partyId], references: [id])
+  createdBy       User                   @relation("LeadCreator", fields: [createdByUserId], references: [id])
   timelineEntries TradingTimelineEntry[]
   matchHits       MatchHit[]
 
   @@index([status, updatedAt])
-  @@index([ownerUserId])
+  @@index([partyId])
+  @@index([createdByUserId])
   @@index([lastTimelineAt])
 }
 
 model SupplyOffer {
-  id                     String     @id @default(uuid())
-  ownerUserId            String
-  status                 LeadStatus @default(ACTIVE)
-  title                  String?
-  listingCode            String?
-  channelName            String?
-  goodsForm              String?
-  brand                  String?
-  model                  String?
-  chassisModel           String?
-  memoryLabel            String?
-  nicLabel               String?
-  gpuCount               Int?
-  gpuModule              String?
-  cpuSpec                String?
-  storageSpec            String?
-  goodsCondition         String?
-  burnInStatus           String?
-  qtyTotal               Float?
-  qtySold                Float?
-  quantityAvailable      Float?
-  originRegion           String?
-  originCity             String?
-  deliveryRegion         String?
-  deliveryCity           String?
-  deliveryStatus         String?
-  spotOrForward          String?
-  sellerEntityTier       String?
-  buyerEntityReq         String?
-  verificationModes      String[]   @default([])
-  buyerVerifyReqs        String?
-  pickupFlow             String?
-  tradeProcessNotes      String?
-  trackRecordNote        String?
-  urgencyNote            String?
-  offerValidUntil        DateTime?
-  intermediaryFeePayer   String?
-  intermediaryFeePctMin  Float?
-  intermediaryFeePctMax  Float?
-  supplierName           String?
-  contactName            String?
-  contactPhone           String?
-  contactEmail           String?
-  note                   String?
-  specValues             Json?
-  tradeTermCodes         String[]   @default([])
-  isIncomplete           Boolean    @default(false)
-  missingFields          String[]   @default([])
-  lastTimelineAt         DateTime?
-  createdAt              DateTime   @default(now())
-  updatedAt              DateTime   @updatedAt
+  id                    String       @id @default(uuid())
+  partyId               String
+  createdByUserId       String
+  status                SupplyStatus @default(CURRENT)
+  title                 String?
+  listingCode           String?
+  channelName           String?
+  goodsForm             String?
+  brand                 String?
+  model                 String?
+  chassisModel          String?
+  memoryLabel           String?
+  nicLabel              String?
+  gpuCount              Int?
+  gpuModule             String?
+  cpuSpec               String?
+  storageSpec           String?
+  goodsCondition        String?
+  burnInStatus          String?
+  qtyTotal              Float?
+  qtySold               Float?
+  quantityAvailable     Float?
+  originRegion          String?
+  originCity            String?
+  deliveryRegion        String?
+  deliveryCity          String?
+  deliveryStatus        String?
+  spotOrForward         String?
+  sellerEntityTier      String?
+  buyerEntityReq        String?
+  verificationModes     String[]     @default([])
+  buyerVerifyReqs       String?
+  pickupFlow            String?
+  tradeProcessNotes     String?
+  trackRecordNote       String?
+  urgencyNote           String?
+  offerValidUntil       DateTime?
+  intermediaryFeePayer  String?
+  intermediaryFeePctMin Float?
+  intermediaryFeePctMax Float?
+  supplierName          String?
+  contactName           String?
+  contactPhone          String?
+  contactEmail          String?
+  /// Template body note (模版本體備注) — ≠ timeline NOTE
+  templateNote          String?
+  specValues            Json?
+  tradeTermCodes        String[]     @default([])
+  isIncomplete          Boolean      @default(false)
+  missingFields         String[]     @default([])
+  lastTimelineAt        DateTime?
+  createdAt             DateTime     @default(now())
+  updatedAt             DateTime     @updatedAt
 
-  owner           User                   @relation(fields: [ownerUserId], references: [id])
+  party           Party                  @relation(fields: [partyId], references: [id])
+  createdBy       User                   @relation("OfferCreator", fields: [createdByUserId], references: [id])
   packages        SupplyPricePackage[]
   timelineEntries TradingTimelineEntry[]
   matchHits       MatchHit[]
@@ -204,7 +255,8 @@ model SupplyOffer {
   clientReports   SupplyClientReport[]
 
   @@index([status, updatedAt])
-  @@index([ownerUserId])
+  @@index([partyId])
+  @@index([createdByUserId])
   @@index([isIncomplete])
   @@index([lastTimelineAt])
 }
@@ -245,15 +297,19 @@ model SupplyPricePackage {
   @@index([supplyOfferId])
 }
 
+/// Update log for supply / customer / party (who / what / when)
 model TradingTimelineEntry {
   id                String             @id @default(uuid())
+  /// CUSTOMER_LEAD | SUPPLY_OFFER | PARTY
   subjectType       String
   customerLeadId    String?
   supplyOfferId     String?
+  partyId           String?
   eventType         TimelineEventType
-  visibility        TimelineVisibility @default(INTERNAL)
+  visibility        TimelineVisibility @default(PUBLIC)
   title             String?
   body              String?
+  /// Field-level diff / meta (e.g. { field: "templateNote", from, to })
   diff              Json?
   relatedEntityType String?
   relatedEntityId   String?
@@ -266,11 +322,13 @@ model TradingTimelineEntry {
 
   customerLead CustomerLead?       @relation(fields: [customerLeadId], references: [id], onDelete: Cascade)
   supplyOffer  SupplyOffer?        @relation(fields: [supplyOfferId], references: [id], onDelete: Cascade)
+  party        Party?              @relation(fields: [partyId], references: [id], onDelete: Cascade)
   actor        User                @relation("TimelineActor", fields: [actorUserId], references: [id])
   attachments  TradingAttachment[]
 
   @@index([customerLeadId, createdAt])
   @@index([supplyOfferId, createdAt])
+  @@index([partyId, createdAt])
   @@index([actorUserId, createdAt])
   @@index([eventType, createdAt])
 }
@@ -280,23 +338,25 @@ model TradingAttachment {
   timelineId     String
   customerLeadId String?
   supplyOfferId  String?
+  partyId        String?
   contractSlotId String?
-  // OSS object key / URL metadata (blob itself in Alibaba Cloud OSS)
   storageKey     String?
   fileUrl        String
   fileName       String
   mimeType       String?
   sizeBytes      Int
-  visibility     TimelineVisibility @default(INTERNAL)
+  visibility     TimelineVisibility @default(PUBLIC)
   uploadedById   String
   createdAt      DateTime           @default(now())
 
   timeline   TradingTimelineEntry @relation(fields: [timelineId], references: [id], onDelete: Cascade)
   uploadedBy User                 @relation("AttachmentUploader", fields: [uploadedById], references: [id])
+  party      Party?               @relation(fields: [partyId], references: [id], onDelete: Cascade)
 
   @@index([timelineId])
   @@index([customerLeadId])
   @@index([supplyOfferId])
+  @@index([partyId])
   @@index([contractSlotId])
 }
 

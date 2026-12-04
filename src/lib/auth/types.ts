@@ -6,6 +6,8 @@ export type TradingContext = {
   name: string | null;
   role: AppRole;
   isSysAdmin: boolean;
+  /** Per-user edit gate (Settings). Default true for all members. */
+  canEdit: boolean;
   tradingActive: boolean;
 };
 
@@ -14,4 +16,5 @@ export type SessionPayload = {
   email: string;
   role: AppRole;
   name: string | null;
+  canEdit: boolean;
 };

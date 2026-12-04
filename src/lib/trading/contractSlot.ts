@@ -1,6 +1,6 @@
 import {
   PermissionError,
-  assertCanOperateSlot,
+  assertCanEdit,
   assertSlotBelongsToSupply,
 } from "./permissions";
 import type { TradingContext } from "@/lib/auth/types";
@@ -10,22 +10,22 @@ export type SlotRef = {
   supplyOfferId: string;
 };
 
-export type SupplyOwnerRef = {
+export type SupplyCreatorRef = {
   id: string;
-  ownerUserId: string;
+  createdByUserId: string;
 };
 
 /**
- * Guard for deal / verify actions: ownership + slot isolation by supplyOfferId.
+ * Guard for deal / verify actions: canEdit + slot isolation by supplyOfferId.
  */
 export function assertContractActionIsolation(args: {
   ctx: TradingContext;
-  supply: SupplyOwnerRef;
+  supply: SupplyCreatorRef;
   slot: SlotRef;
   bodySupplyOfferId: string;
   bodySlotId: string;
 }): void {
-  assertCanOperateSlot(args.ctx, args.supply.ownerUserId);
+  assertCanEdit(args.ctx);
 
   if (args.slot.id !== args.bodySlotId) {
     throw new PermissionError("FORBIDDEN", "slotId mismatch");
