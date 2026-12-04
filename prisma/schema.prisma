@@ -1,0 +1,421 @@
+// Phase 0 schema — electronics trading system (R2b-1.0 / R6)
+// Intentionally omits: SalesTeam, ContactRequest, DealIntent, TradingMembership
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AppRole {
+  SYS_ADMIN
+  USER
+}
+
+enum LeadStatus {
+  ACTIVE
+  PAUSED
+  CLOSED
+  ARCHIVED
+}
+
+enum TimelineEventType {
+  CREATED
+  FIELD_CHANGE
+  STATUS_CHANGE
+  NOTE
+  ATTACHMENT
+  VIEW
+  MATCH_REFRESH
+  CONTRACT_SLOT
+  CONTRACT_VERIFY
+  OWNER_TRANSFER
+  SYSTEM
+}
+
+enum TimelineVisibility {
+  INTERNAL
+  SHARED // reserved; MVP does not share across users
+  PUBLIC
+}
+
+enum ContractSlotKind {
+  PRIMARY_CONTRACT
+  SUPPLEMENT
+  WARRANTY
+  QUOTE_ATTACHMENT
+  ATTACHMENT
+  OTHER
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  name         String?
+  passwordHash String
+  role         AppRole  @default(USER)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  ownedLeads      CustomerLead[]
+  ownedOffers     SupplyOffer[]
+  timelineActs    TradingTimelineEntry[] @relation("TimelineActor")
+  uploadedFiles   TradingAttachment[]    @relation("AttachmentUploader")
+  slotVersions    ContractSlotVersion[]  @relation("SlotVersionAuthor")
+  dealContracts   DealContract[]         @relation("DealAuthor")
+  signedSubs      SignedContractSubmission[] @relation("SignedUploader")
+  clientReports   SupplyClientReport[]   @relation("ReportAuthor")
+}
+
+model SpecCategory {
+  id         String          @id @default(uuid())
+  nameZh     String
+  nameEn     String?
+  sortOrder  Int             @default(0)
+  attributes SpecAttribute[]
+}
+
+model SpecAttribute {
+  id          String       @id @default(uuid())
+  categoryId  String
+  key         String
+  labelZh     String
+  labelEn     String?
+  valueType   String
+  enumOptions Json?
+  isRequired  Boolean      @default(false)
+  isMatchKey  Boolean      @default(true)
+  sortOrder   Int          @default(0)
+  category    SpecCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@index([categoryId])
+  @@unique([categoryId, key])
+}
+
+model TradeTermDict {
+  id        String  @id @default(uuid())
+  code      String  @unique
+  labelZh   String
+  labelEn   String?
+  isActive  Boolean @default(true)
+  sortOrder Int     @default(0)
+}
+
+model CurrencyDict {
+  id        String  @id @default(uuid())
+  code      String  @unique
+  labelZh   String
+  labelEn   String?
+  isActive  Boolean @default(true)
+  sortOrder Int     @default(0)
+}
+
+model CustomerLead {
+  id             String     @id @default(uuid())
+  ownerUserId    String
+  status         LeadStatus @default(ACTIVE)
+  title          String
+  companyName    String?
+  contactName    String?
+  contactPhone   String?
+  contactEmail   String?
+  quantityMin    Float?
+  quantityMax    Float?
+  targetPrice    Float?
+  currency       String     @default("CNY")
+  note           String?
+  specValues     Json       @default("{}")
+  tradeTermCodes String[]   @default([])
+  lastTimelineAt DateTime?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  owner           User                   @relation(fields: [ownerUserId], references: [id])
+  timelineEntries TradingTimelineEntry[]
+  matchHits       MatchHit[]
+
+  @@index([status, updatedAt])
+  @@index([ownerUserId])
+  @@index([lastTimelineAt])
+}
+
+model SupplyOffer {
+  id                     String     @id @default(uuid())
+  ownerUserId            String
+  status                 LeadStatus @default(ACTIVE)
+  title                  String?
+  listingCode            String?
+  channelName            String?
+  goodsForm              String?
+  brand                  String?
+  model                  String?
+  chassisModel           String?
+  memoryLabel            String?
+  nicLabel               String?
+  gpuCount               Int?
+  gpuModule              String?
+  cpuSpec                String?
+  storageSpec            String?
+  goodsCondition         String?
+  burnInStatus           String?
+  qtyTotal               Float?
+  qtySold                Float?
+  quantityAvailable      Float?
+  originRegion           String?
+  originCity             String?
+  deliveryRegion         String?
+  deliveryCity           String?
+  deliveryStatus         String?
+  spotOrForward          String?
+  sellerEntityTier       String?
+  buyerEntityReq         String?
+  verificationModes      String[]   @default([])
+  buyerVerifyReqs        String?
+  pickupFlow             String?
+  tradeProcessNotes      String?
+  trackRecordNote        String?
+  urgencyNote            String?
+  offerValidUntil        DateTime?
+  intermediaryFeePayer   String?
+  intermediaryFeePctMin  Float?
+  intermediaryFeePctMax  Float?
+  supplierName           String?
+  contactName            String?
+  contactPhone           String?
+  contactEmail           String?
+  note                   String?
+  specValues             Json?
+  tradeTermCodes         String[]   @default([])
+  isIncomplete           Boolean    @default(false)
+  missingFields          String[]   @default([])
+  lastTimelineAt         DateTime?
+  createdAt              DateTime   @default(now())
+  updatedAt              DateTime   @updatedAt
+
+  owner           User                   @relation(fields: [ownerUserId], references: [id])
+  packages        SupplyPricePackage[]
+  timelineEntries TradingTimelineEntry[]
+  matchHits       MatchHit[]
+  contractSlots   ContractSlot[]
+  clientReports   SupplyClientReport[]
+
+  @@index([status, updatedAt])
+  @@index([ownerUserId])
+  @@index([isIncomplete])
+  @@index([lastTimelineAt])
+}
+
+model SupplyPricePackage {
+  id                   String    @id @default(uuid())
+  supplyOfferId        String
+  label                String?
+  leadTimeText         String?
+  leadTimeDaysMin      Int?
+  leadTimeDaysMax      Int?
+  moq                  Float?
+  maxContracts         Int?
+  qtyAvailableOverride Float?
+  currency             String
+  priceUnit            String    @default("ONE")
+  unitPriceAmount      Float?
+  unitPriceQuote       Float?
+  commissionAdd        Float?
+  unitPriceAllIn       Float?
+  paymentMethod        String?
+  prepayPercent        Float?
+  counterGuaranteePct  Float?
+  performanceBondPct   Float?
+  performanceBondType  String?
+  deliveryPenaltyPct   Float?
+  resalePenaltyPct     Float?
+  allowedLcBanks       String[]  @default([])
+  priceEffectiveFrom   DateTime?
+  quoteInvalidBefore   DateTime?
+  notes                String?
+  sortOrder            Int       @default(0)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  supply SupplyOffer @relation(fields: [supplyOfferId], references: [id], onDelete: Cascade)
+
+  @@index([supplyOfferId])
+}
+
+model TradingTimelineEntry {
+  id                String             @id @default(uuid())
+  subjectType       String
+  customerLeadId    String?
+  supplyOfferId     String?
+  eventType         TimelineEventType
+  visibility        TimelineVisibility @default(INTERNAL)
+  title             String?
+  body              String?
+  diff              Json?
+  relatedEntityType String?
+  relatedEntityId   String?
+  voided            Boolean            @default(false)
+  voidedAt          DateTime?
+  voidedByUserId    String?
+  voidReason        String?
+  actorUserId       String
+  createdAt         DateTime           @default(now())
+
+  customerLead CustomerLead?       @relation(fields: [customerLeadId], references: [id], onDelete: Cascade)
+  supplyOffer  SupplyOffer?        @relation(fields: [supplyOfferId], references: [id], onDelete: Cascade)
+  actor        User                @relation("TimelineActor", fields: [actorUserId], references: [id])
+  attachments  TradingAttachment[]
+
+  @@index([customerLeadId, createdAt])
+  @@index([supplyOfferId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([eventType, createdAt])
+}
+
+model TradingAttachment {
+  id             String             @id @default(uuid())
+  timelineId     String
+  customerLeadId String?
+  supplyOfferId  String?
+  contractSlotId String?
+  // OSS object key / URL metadata (blob itself in Alibaba Cloud OSS)
+  storageKey     String?
+  fileUrl        String
+  fileName       String
+  mimeType       String?
+  sizeBytes      Int
+  visibility     TimelineVisibility @default(INTERNAL)
+  uploadedById   String
+  createdAt      DateTime           @default(now())
+
+  timeline   TradingTimelineEntry @relation(fields: [timelineId], references: [id], onDelete: Cascade)
+  uploadedBy User                 @relation("AttachmentUploader", fields: [uploadedById], references: [id])
+
+  @@index([timelineId])
+  @@index([customerLeadId])
+  @@index([supplyOfferId])
+  @@index([contractSlotId])
+}
+
+model MatchHit {
+  id               String   @id @default(uuid())
+  supplyOfferId    String
+  customerLeadId   String
+  score            Float
+  scoreBreakdown   Json
+  aiScore          Float?
+  aiRationale      String?
+  scorerVersion    String?
+  matchedTermCodes String[] @default([])
+  isStale          Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  supplyOffer  SupplyOffer  @relation(fields: [supplyOfferId], references: [id], onDelete: Cascade)
+  customerLead CustomerLead @relation(fields: [customerLeadId], references: [id], onDelete: Cascade)
+
+  @@unique([supplyOfferId, customerLeadId])
+  @@index([supplyOfferId, score])
+  @@index([customerLeadId, score])
+}
+
+model ContractSlot {
+  id            String           @id @default(uuid())
+  supplyOfferId String
+  title         String
+  kind          ContractSlotKind @default(PRIMARY_CONTRACT)
+  sortOrder     Int              @default(0)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  supplyOffer SupplyOffer                 @relation(fields: [supplyOfferId], references: [id], onDelete: Cascade)
+  versions    ContractSlotVersion[]
+  deals       DealContract[]
+  signedSubs  SignedContractSubmission[]
+
+  @@index([supplyOfferId, sortOrder])
+}
+
+model ContractSlotVersion {
+  id          String   @id @default(uuid())
+  slotId      String
+  revision    Int
+  isCurrent   Boolean  @default(true)
+  bodyText    String?
+  ocrRaw      String?
+  fileUrl     String?
+  fileName    String?
+  createdById String
+  createdAt   DateTime @default(now())
+
+  slot      ContractSlot @relation(fields: [slotId], references: [id], onDelete: Cascade)
+  createdBy User         @relation("SlotVersionAuthor", fields: [createdById], references: [id])
+
+  @@unique([slotId, revision])
+  @@index([slotId, isCurrent])
+}
+
+model DealContract {
+  id                String    @id @default(uuid())
+  supplyOfferId     String
+  slotId            String
+  contentRevisionId String
+  buyerPartyJson    Json
+  sellerPartyJson   Json
+  termsJson         Json?
+  draftBodyText     String?
+  canonicalBodyText String?
+  canonicalPdfHash  String?
+  canonicalPdfUrl   String?
+  exportedAt        DateTime?
+  createdById       String
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  slot      ContractSlot @relation(fields: [slotId], references: [id], onDelete: Cascade)
+  createdBy User         @relation("DealAuthor", fields: [createdById], references: [id])
+
+  @@index([supplyOfferId, slotId])
+  @@index([slotId, contentRevisionId])
+}
+
+model SignedContractSubmission {
+  id                String   @id @default(uuid())
+  supplyOfferId     String
+  slotId            String
+  contentRevisionId String
+  dealContractId    String?
+  fileUrl           String
+  fileName          String
+  extractedText     String?
+  ruleDiffJson      Json?
+  aiReportJson      Json?
+  riskLevel         String?
+  humanDecision     String?
+  aiRan             Boolean  @default(false)
+  uploadedById      String
+  createdAt         DateTime @default(now())
+
+  slot       ContractSlot @relation(fields: [slotId], references: [id], onDelete: Cascade)
+  uploadedBy User         @relation("SignedUploader", fields: [uploadedById], references: [id])
+
+  @@index([slotId, contentRevisionId])
+  @@index([supplyOfferId])
+}
+
+model SupplyClientReport {
+  id                 String   @id @default(uuid())
+  supplyOfferId      String
+  createdById        String
+  fieldSelectionJson Json
+  pdfUrl             String?
+  createdAt          DateTime @default(now())
+
+  supplyOffer SupplyOffer @relation(fields: [supplyOfferId], references: [id], onDelete: Cascade)
+  createdBy   User        @relation("ReportAuthor", fields: [createdById], references: [id])
+
+  @@index([supplyOfferId, createdAt])
+}

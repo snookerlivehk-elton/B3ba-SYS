@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: b3ba-sys-postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: b3ba
+      POSTGRES_PASSWORD: b3ba
+      POSTGRES_DB: b3ba_sys
+    volumes:
+      - b3ba_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U b3ba -d b3ba_sys"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  b3ba_pgdata:
