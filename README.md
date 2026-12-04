@@ -79,7 +79,7 @@ npm test
 | `DATABASE_URL` | 独立 Postgres |
 | `AUTH_SECRET` / `SESSION_COOKIE_NAME` | 独立会话签名 |
 | `OSS_*` | 阿里云 OSS；未配置时本地 `uploads/` stub + `/api/files` |
-| `OPENROUTER_*` / `AI_*` | OpenRouter；合约／SPEC OCR 用 `AI_MODEL_OCR_ASSIST`（无 key 时贴上路径降级） |
+| `OPENROUTER_*` / `AI_*` | OpenRouter；默认 DeepSeek `deepseek/deepseek-v4.1-flash`；文字校对／SPEC 用 `AI_MODEL_OCR_ASSIST`；图 OCR 用可选 `AI_MODEL_VISION`（无 key 时贴上路径降级） |
 
 ## 路由壳（Phase 0 · 四页 IA）
 

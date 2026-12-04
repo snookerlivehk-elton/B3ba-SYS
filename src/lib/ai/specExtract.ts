@@ -1,5 +1,6 @@
 import type { SpecBomRow } from "@/lib/trading/specBom";
 import { parseSpecBomRows } from "@/lib/trading/specBom";
+import { resolveChatModel } from "./models";
 import type { ProofreadUncertainSpan } from "./proofread";
 
 export type SpecExtractResult = {
@@ -51,11 +52,11 @@ export async function extractSpecBom(args: {
     };
   }
 
-  const model =
-    process.env.AI_MODEL_OCR_ASSIST?.trim() ||
-    process.env.AI_MODEL_SUPPLY_INTAKE?.trim() ||
-    process.env.AI_MODEL_DEFAULT?.trim() ||
-    "openai/gpt-4o-mini";
+  const model = resolveChatModel(
+    process.env.AI_MODEL_OCR_ASSIST,
+    process.env.AI_MODEL_SUPPLY_INTAKE,
+    process.env.AI_MODEL_DEFAULT,
+  );
   const base =
     process.env.OPENROUTER_BASE_URL?.trim() || "https://openrouter.ai/api/v1";
   const timeoutMs = Number(process.env.AI_REQUEST_TIMEOUT_MS || 60000);
