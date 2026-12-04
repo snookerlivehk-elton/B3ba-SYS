@@ -48,8 +48,29 @@ enum TimelineEventType {
   MATCH_REFRESH
   CONTRACT_SLOT
   CONTRACT_VERIFY
+  CONTRACT_TEXT_CONFIRM
+  CONTRACT_COMPARE
   OWNER_TRANSFER
   SYSTEM
+}
+
+/// 原生合約／簽回／一般附件
+enum AttachmentKind {
+  ORIGINAL
+  SIGNED
+  OTHER
+}
+
+/// 合約文字角色：原生 vs 簽回
+enum ContractTextRole {
+  ORIGINAL
+  SIGNED
+}
+
+enum ContractTextStatus {
+  DRAFT
+  CONFIRMED
+  SUPERSEDED
 }
 
 enum TimelineVisibility {
@@ -88,6 +109,8 @@ model User {
   dealContracts   DealContract[]           @relation("DealAuthor")
   signedSubs      SignedContractSubmission[] @relation("SignedUploader")
   clientReports   SupplyClientReport[]     @relation("ReportAuthor")
+  contractTextsCreated   ContractTextVersion[] @relation("ContractTextAuthor")
+  contractTextsConfirmed ContractTextVersion[] @relation("ContractTextConfirmer")
 }
 
 model SpecCategory {
@@ -187,6 +210,8 @@ model CustomerLead {
   createdBy       User                   @relation("LeadCreator", fields: [createdByUserId], references: [id])
   timelineEntries TradingTimelineEntry[]
   matchHits       MatchHit[]
+  attachments     TradingAttachment[]
+  contractTexts   ContractTextVersion[]
 
   @@index([status, updatedAt])
   @@index([partyId])
@@ -257,6 +282,8 @@ model SupplyOffer {
   matchHits       MatchHit[]
   contractSlots   ContractSlot[]
   clientReports   SupplyClientReport[]
+  attachments     TradingAttachment[]
+  contractTexts   ContractTextVersion[]
 
   @@index([status, updatedAt])
   @@index([partyId])
@@ -344,6 +371,8 @@ model TradingAttachment {
   supplyOfferId  String?
   partyId        String?
   contractSlotId String?
+  /// ORIGINAL／SIGNED／OTHER — detail-page contract attachments
+  kind           AttachmentKind     @default(OTHER)
   storageKey     String?
   fileUrl        String
   fileName       String
@@ -351,17 +380,54 @@ model TradingAttachment {
   sizeBytes      Int
   visibility     TimelineVisibility @default(PUBLIC)
   uploadedById   String
+  deletedAt      DateTime?
   createdAt      DateTime           @default(now())
 
-  timeline   TradingTimelineEntry @relation(fields: [timelineId], references: [id], onDelete: Cascade)
-  uploadedBy User                 @relation("AttachmentUploader", fields: [uploadedById], references: [id])
-  party      Party?               @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  timeline      TradingTimelineEntry  @relation(fields: [timelineId], references: [id], onDelete: Cascade)
+  uploadedBy    User                  @relation("AttachmentUploader", fields: [uploadedById], references: [id])
+  party         Party?                @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  supplyOffer   SupplyOffer?          @relation(fields: [supplyOfferId], references: [id], onDelete: Cascade)
+  customerLead  CustomerLead?         @relation(fields: [customerLeadId], references: [id], onDelete: Cascade)
+  contractTexts ContractTextVersion[]
 
   @@index([timelineId])
-  @@index([customerLeadId])
-  @@index([supplyOfferId])
+  @@index([customerLeadId, deletedAt])
+  @@index([supplyOfferId, deletedAt])
   @@index([partyId])
   @@index([contractSlotId])
+  @@index([kind])
+}
+
+/// OCR／paste drafts + user-confirmed ORIGINAL／SIGNED contract text
+model ContractTextVersion {
+  id                 String             @id @default(uuid())
+  /// SUPPLY_OFFER | CUSTOMER_LEAD
+  subjectType        String
+  supplyOfferId      String?
+  customerLeadId     String?
+  role               ContractTextRole
+  status             ContractTextStatus @default(DRAFT)
+  bodyText           String
+  ocrRaw             String?
+  /// AI proofread payload: { uncertainSpans?, notes?, model?, skipped? }
+  aiProofreadMeta    Json?
+  sourceAttachmentId String?
+  confirmedAt        DateTime?
+  confirmedById      String?
+  createdById        String
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  supplyOffer      SupplyOffer?       @relation(fields: [supplyOfferId], references: [id], onDelete: Cascade)
+  customerLead     CustomerLead?      @relation(fields: [customerLeadId], references: [id], onDelete: Cascade)
+  sourceAttachment TradingAttachment? @relation(fields: [sourceAttachmentId], references: [id], onDelete: SetNull)
+  createdBy        User               @relation("ContractTextAuthor", fields: [createdById], references: [id])
+  confirmedBy      User?              @relation("ContractTextConfirmer", fields: [confirmedById], references: [id])
+
+  @@index([supplyOfferId, role, status])
+  @@index([customerLeadId, role, status])
+  @@index([sourceAttachmentId])
+  @@index([createdById])
 }
 
 model MatchHit {

@@ -1,0 +1,619 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import type { AttachmentKind, ContractTextRole, Prisma } from "@prisma/client";
+import { prisma } from "@/lib/db";
+import { requireTradingContext } from "@/lib/auth/require";
+import {
+  PermissionError,
+  assertCanEdit,
+} from "@/lib/trading/permissions";
+import { appendUpdateLog } from "@/lib/trading/appendUpdateLog";
+import {
+  planAttachmentDeleteLog,
+  planAttachmentUploadLog,
+  planContractCompareLog,
+  planContractTextConfirmLog,
+} from "@/lib/trading/updateLog";
+import {
+  ATTACHMENT_KIND_LABELS,
+  CONTRACT_TEXT_ROLE_LABELS,
+  MAX_ATTACHMENT_BYTES,
+  isAllowedAttachmentMime,
+  parseAttachmentKind,
+  parseContractTextRole,
+  parseSubjectType,
+  type ContractSubjectType,
+} from "@/lib/trading/attachments";
+import { buildStorageKey, getObjectStorage } from "@/lib/oss";
+import { LocalObjectStorage } from "@/lib/oss/local";
+import { getOcrProvider } from "@/lib/ocr";
+import { proofreadContractText } from "@/lib/ai/proofread";
+import { summarizeDiff } from "@/lib/trading/textDiff";
+
+export type AttachmentActionState = {
+  error?: string;
+  ok?: boolean;
+  message?: string;
+  draftId?: string;
+  draftBody?: string;
+  diff?: {
+    addedLines: number;
+    deletedLines: number;
+    hasChanges: boolean;
+    chunks: Array<{ op: "equal" | "add" | "del"; text: string }>;
+  };
+};
+
+function actorDisplayName(ctx: { name: string | null; email: string }): string {
+  return ctx.name?.trim() || ctx.email;
+}
+
+function formError(message: string): AttachmentActionState {
+  return { error: message };
+}
+
+function detailPath(subjectType: ContractSubjectType, id: string): string {
+  return subjectType === "SUPPLY_OFFER" ? `/supplies/${id}` : `/customers/${id}`;
+}
+
+async function assertSubjectExists(
+  subjectType: ContractSubjectType,
+  subjectId: string,
+): Promise<boolean> {
+  if (subjectType === "SUPPLY_OFFER") {
+    const row = await prisma.supplyOffer.findUnique({
+      where: { id: subjectId },
+      select: { id: true },
+    });
+    return Boolean(row);
+  }
+  const row = await prisma.customerLead.findUnique({
+    where: { id: subjectId },
+    select: { id: true },
+  });
+  return Boolean(row);
+}
+
+export async function uploadAttachmentAction(
+  _prev: AttachmentActionState,
+  formData: FormData,
+): Promise<AttachmentActionState> {
+  const ctx = await requireTradingContext();
+  try {
+    assertCanEdit(ctx);
+  } catch (e) {
+    if (e instanceof PermissionError) return formError(e.message);
+    throw e;
+  }
+
+  const subjectType = parseSubjectType(formData.get("subjectType"));
+  const subjectId = String(formData.get("subjectId") || "").trim();
+  const kind = parseAttachmentKind(formData.get("kind")) || "OTHER";
+  const file = formData.get("file");
+
+  if (!subjectType || !subjectId) return formError("缺少主体");
+  if (!(file instanceof File) || file.size === 0) return formError("请选择档案");
+  if (file.size > MAX_ATTACHMENT_BYTES) return formError("档案过大（上限 10MB）");
+
+  const mimeType = file.type || null;
+  if (!isAllowedAttachmentMime(mimeType)) {
+    return formError("不支持的档案类型（请上传 PDF／图片／文件）");
+  }
+
+  if (!(await assertSubjectExists(subjectType, subjectId))) {
+    return formError("找不到货源／客源");
+  }
+
+  const bytes = Buffer.from(await file.arrayBuffer());
+  const storage = getObjectStorage();
+  const key = buildStorageKey({
+    subjectType,
+    subjectId,
+    fileName: file.name || "upload.bin",
+  });
+  const uploaded = await storage.upload({
+    key,
+    body: bytes,
+    contentType: mimeType || undefined,
+  });
+
+  const actor = actorDisplayName(ctx);
+  const kindLabel = ATTACHMENT_KIND_LABELS[kind];
+
+  const attachment = await prisma.$transaction(async (tx) => {
+    const timeline = await appendUpdateLog(
+      planAttachmentUploadLog({
+        subjectType,
+        supplyOfferId: subjectType === "SUPPLY_OFFER" ? subjectId : undefined,
+        customerLeadId: subjectType === "CUSTOMER_LEAD" ? subjectId : undefined,
+        actorUserId: ctx.userId,
+        actorDisplayName: actor,
+        fileName: file.name,
+        kindLabel,
+        attachmentId: "pending",
+      }),
+      tx,
+    );
+
+    const row = await tx.tradingAttachment.create({
+      data: {
+        timelineId: timeline.id,
+        supplyOfferId: subjectType === "SUPPLY_OFFER" ? subjectId : null,
+        customerLeadId: subjectType === "CUSTOMER_LEAD" ? subjectId : null,
+        kind,
+        storageKey: uploaded.key,
+        fileUrl: uploaded.url,
+        fileName: file.name || "upload.bin",
+        mimeType,
+        sizeBytes: file.size,
+        uploadedById: ctx.userId,
+      },
+    });
+
+    // Patch timeline diff with real attachment id
+    await tx.tradingTimelineEntry.update({
+      where: { id: timeline.id },
+      data: {
+        diff: {
+          action: "upload",
+          attachmentId: row.id,
+          fileName: row.fileName,
+          kindLabel,
+          changedBy: actor,
+        },
+      },
+    });
+
+    return row;
+  });
+
+  revalidatePath(detailPath(subjectType, subjectId));
+  return {
+    ok: true,
+    message: `已上传「${attachment.fileName}」（${kindLabel}）`,
+  };
+}
+
+export async function deleteAttachmentAction(
+  _prev: AttachmentActionState,
+  formData: FormData,
+): Promise<AttachmentActionState> {
+  const ctx = await requireTradingContext();
+  try {
+    assertCanEdit(ctx);
+  } catch (e) {
+    if (e instanceof PermissionError) return formError(e.message);
+    throw e;
+  }
+
+  const attachmentId = String(formData.get("attachmentId") || "").trim();
+  if (!attachmentId) return formError("缺少附件");
+
+  const row = await prisma.tradingAttachment.findUnique({
+    where: { id: attachmentId },
+  });
+  if (!row || row.deletedAt) return formError("附件不存在");
+
+  const subjectType: ContractSubjectType | null = row.supplyOfferId
+    ? "SUPPLY_OFFER"
+    : row.customerLeadId
+      ? "CUSTOMER_LEAD"
+      : null;
+  const subjectId = row.supplyOfferId || row.customerLeadId;
+  if (!subjectType || !subjectId) return formError("附件未关联货源／客源");
+
+  const actor = actorDisplayName(ctx);
+  const kindLabel = ATTACHMENT_KIND_LABELS[row.kind];
+
+  await prisma.$transaction(async (tx) => {
+    await tx.tradingAttachment.update({
+      where: { id: row.id },
+      data: { deletedAt: new Date() },
+    });
+    await appendUpdateLog(
+      planAttachmentDeleteLog({
+        subjectType,
+        supplyOfferId: row.supplyOfferId ?? undefined,
+        customerLeadId: row.customerLeadId ?? undefined,
+        actorUserId: ctx.userId,
+        actorDisplayName: actor,
+        fileName: row.fileName,
+        kindLabel,
+        attachmentId: row.id,
+      }),
+      tx,
+    );
+  });
+
+  if (row.storageKey) {
+    try {
+      await getObjectStorage().delete(row.storageKey);
+    } catch {
+      // soft-deleted in DB even if blob delete fails
+    }
+  }
+
+  revalidatePath(detailPath(subjectType, subjectId));
+  return { ok: true, message: `已删除「${row.fileName}」` };
+}
+
+/**
+ * OCR → AI proofread → save DRAFT ContractTextVersion.
+ * Never confirms; never overwrites CONFIRMED.
+ */
+export async function startOcrPipelineAction(
+  _prev: AttachmentActionState,
+  formData: FormData,
+): Promise<AttachmentActionState> {
+  const ctx = await requireTradingContext();
+  try {
+    assertCanEdit(ctx);
+  } catch (e) {
+    if (e instanceof PermissionError) return formError(e.message);
+    throw e;
+  }
+
+  const subjectType = parseSubjectType(formData.get("subjectType"));
+  const subjectId = String(formData.get("subjectId") || "").trim();
+  const role = parseContractTextRole(formData.get("role"));
+  const attachmentId = String(formData.get("attachmentId") || "").trim() || null;
+  const pasteText = String(formData.get("pasteText") || "");
+
+  if (!subjectType || !subjectId || !role) {
+    return formError("缺少主体或文字角色");
+  }
+  if (!(await assertSubjectExists(subjectType, subjectId))) {
+    return formError("找不到货源／客源");
+  }
+
+  let bytes: Buffer | null = null;
+  let mimeType: string | null = null;
+  let fileName: string | null = null;
+
+  if (attachmentId) {
+    const att = await prisma.tradingAttachment.findFirst({
+      where: {
+        id: attachmentId,
+        deletedAt: null,
+        ...(subjectType === "SUPPLY_OFFER"
+          ? { supplyOfferId: subjectId }
+          : { customerLeadId: subjectId }),
+      },
+    });
+    if (!att) return formError("找不到附件");
+    mimeType = att.mimeType;
+    fileName = att.fileName;
+    if (att.storageKey) {
+      const storage = getObjectStorage();
+      if (storage instanceof LocalObjectStorage) {
+        bytes = await storage.read(att.storageKey);
+      }
+    }
+  }
+
+  const ocr = await getOcrProvider().extract({
+    bytes,
+    mimeType,
+    fileName,
+    hintText: pasteText,
+  });
+
+  const proof = await proofreadContractText({
+    rawText: ocr.text || pasteText,
+    roleLabel: CONTRACT_TEXT_ROLE_LABELS[role],
+  });
+
+  const draftBody = proof.text || pasteText || ocr.text || "";
+  if (!draftBody.trim()) {
+    return formError(
+      ocr.note ||
+        "未能取得文字：请贴上合约内容，或配置 OCR／OpenRouter 后重试",
+    );
+  }
+
+  const meta: Prisma.InputJsonValue = {
+    uncertainSpans: proof.uncertainSpans,
+    notes: [...(ocr.note ? [ocr.note] : []), ...proof.notes],
+    ocrProvider: ocr.provider,
+    ocrDegraded: ocr.degraded,
+    proofreadSkipped: proof.skipped,
+    proofreadSkipReason: proof.skipReason ?? null,
+    model: proof.model,
+  };
+
+  const draft = await prisma.contractTextVersion.create({
+    data: {
+      subjectType,
+      supplyOfferId: subjectType === "SUPPLY_OFFER" ? subjectId : null,
+      customerLeadId: subjectType === "CUSTOMER_LEAD" ? subjectId : null,
+      role,
+      status: "DRAFT",
+      bodyText: draftBody,
+      ocrRaw: ocr.text || pasteText || null,
+      aiProofreadMeta: meta,
+      sourceAttachmentId: attachmentId,
+      createdById: ctx.userId,
+    },
+  });
+
+  revalidatePath(detailPath(subjectType, subjectId));
+  return {
+    ok: true,
+    draftId: draft.id,
+    draftBody: draft.bodyText,
+    message: proof.skipped
+      ? "已生成草稿（AI 校对已降级，请人工检查后确认）"
+      : "已生成校对草稿，请检查不确定处后确认",
+  };
+}
+
+/** Save / update a DRAFT from the editable textarea (paste path). */
+export async function saveContractTextDraftAction(
+  _prev: AttachmentActionState,
+  formData: FormData,
+): Promise<AttachmentActionState> {
+  const ctx = await requireTradingContext();
+  try {
+    assertCanEdit(ctx);
+  } catch (e) {
+    if (e instanceof PermissionError) return formError(e.message);
+    throw e;
+  }
+
+  const subjectType = parseSubjectType(formData.get("subjectType"));
+  const subjectId = String(formData.get("subjectId") || "").trim();
+  const role = parseContractTextRole(formData.get("role"));
+  const draftId = String(formData.get("draftId") || "").trim() || null;
+  const bodyText = String(formData.get("bodyText") || "");
+
+  if (!subjectType || !subjectId || !role) return formError("缺少主体或角色");
+  if (!bodyText.trim()) return formError("请输入合约文字");
+
+  if (draftId) {
+    const existing = await prisma.contractTextVersion.findFirst({
+      where: {
+        id: draftId,
+        status: "DRAFT",
+        role,
+        ...(subjectType === "SUPPLY_OFFER"
+          ? { supplyOfferId: subjectId }
+          : { customerLeadId: subjectId }),
+      },
+    });
+    if (!existing) return formError("草稿不存在");
+    await prisma.contractTextVersion.update({
+      where: { id: existing.id },
+      data: { bodyText },
+    });
+    revalidatePath(detailPath(subjectType, subjectId));
+    return {
+      ok: true,
+      draftId: existing.id,
+      draftBody: bodyText,
+      message: "草稿已更新",
+    };
+  }
+
+  const draft = await prisma.contractTextVersion.create({
+    data: {
+      subjectType,
+      supplyOfferId: subjectType === "SUPPLY_OFFER" ? subjectId : null,
+      customerLeadId: subjectType === "CUSTOMER_LEAD" ? subjectId : null,
+      role,
+      status: "DRAFT",
+      bodyText,
+      aiProofreadMeta: { notes: ["手动贴上／编辑"], skipped: true },
+      createdById: ctx.userId,
+    },
+  });
+
+  revalidatePath(detailPath(subjectType, subjectId));
+  return {
+    ok: true,
+    draftId: draft.id,
+    draftBody: draft.bodyText,
+    message: "草稿已保存",
+  };
+}
+
+/**
+ * User confirm: promote DRAFT → CONFIRMED; previous CONFIRMED → SUPERSEDED.
+ * Never auto-called from OCR/AI. May create a draft from bodyText when draftId absent.
+ */
+export async function confirmContractTextAction(
+  _prev: AttachmentActionState,
+  formData: FormData,
+): Promise<AttachmentActionState> {
+  const ctx = await requireTradingContext();
+  try {
+    assertCanEdit(ctx);
+  } catch (e) {
+    if (e instanceof PermissionError) return formError(e.message);
+    throw e;
+  }
+
+  let draftId = String(formData.get("draftId") || "").trim();
+  const bodyText = String(formData.get("bodyText") || "");
+  const subjectTypeIn = parseSubjectType(formData.get("subjectType"));
+  const subjectIdIn = String(formData.get("subjectId") || "").trim();
+  const roleIn = parseContractTextRole(formData.get("role"));
+
+  if (!draftId) {
+    if (!subjectTypeIn || !subjectIdIn || !roleIn) {
+      return formError("请先保存草稿或填写主体");
+    }
+    if (!bodyText.trim()) return formError("确认前请填写文字");
+    const created = await prisma.contractTextVersion.create({
+      data: {
+        subjectType: subjectTypeIn,
+        supplyOfferId: subjectTypeIn === "SUPPLY_OFFER" ? subjectIdIn : null,
+        customerLeadId: subjectTypeIn === "CUSTOMER_LEAD" ? subjectIdIn : null,
+        role: roleIn,
+        status: "DRAFT",
+        bodyText,
+        aiProofreadMeta: { notes: ["确认时自草稿区建立"], skipped: true },
+        createdById: ctx.userId,
+      },
+    });
+    draftId = created.id;
+  }
+
+  const draft = await prisma.contractTextVersion.findUnique({
+    where: { id: draftId },
+  });
+  if (!draft || draft.status !== "DRAFT") return formError("草稿不存在或已确认");
+
+  const subjectType = draft.subjectType as ContractSubjectType;
+  const subjectId = draft.supplyOfferId || draft.customerLeadId;
+  if (!subjectId) return formError("草稿未关联主体");
+
+  const finalText = bodyText.trim() ? bodyText : draft.bodyText;
+  if (!finalText.trim()) return formError("确认前请填写文字");
+
+  const actor = actorDisplayName(ctx);
+  const roleLabel = CONTRACT_TEXT_ROLE_LABELS[draft.role];
+
+  const confirmed = await prisma.$transaction(async (tx) => {
+    const previous = await tx.contractTextVersion.findFirst({
+      where: {
+        status: "CONFIRMED",
+        role: draft.role,
+        ...(draft.supplyOfferId
+          ? { supplyOfferId: draft.supplyOfferId }
+          : { customerLeadId: draft.customerLeadId! }),
+      },
+    });
+
+    if (previous) {
+      await tx.contractTextVersion.update({
+        where: { id: previous.id },
+        data: { status: "SUPERSEDED" },
+      });
+    }
+
+    const row = await tx.contractTextVersion.update({
+      where: { id: draft.id },
+      data: {
+        bodyText: finalText,
+        status: "CONFIRMED",
+        confirmedAt: new Date(),
+        confirmedById: ctx.userId,
+      },
+    });
+
+    await appendUpdateLog(
+      planContractTextConfirmLog({
+        subjectType,
+        supplyOfferId: draft.supplyOfferId ?? undefined,
+        customerLeadId: draft.customerLeadId ?? undefined,
+        actorUserId: ctx.userId,
+        actorDisplayName: actor,
+        roleLabel,
+        versionId: row.id,
+        supersededId: previous?.id,
+      }),
+      tx,
+    );
+
+    return row;
+  });
+
+  revalidatePath(detailPath(subjectType, subjectId));
+  return {
+    ok: true,
+    message: `已确认${roleLabel}（不会被 OCR／AI 自动覆盖）`,
+    draftId: confirmed.id,
+  };
+}
+
+/** Diff confirmed ORIGINAL vs SIGNED; log compare run. */
+export async function runContractDiffAction(
+  _prev: AttachmentActionState,
+  formData: FormData,
+): Promise<AttachmentActionState> {
+  const ctx = await requireTradingContext();
+  // Compare is read-ish but still writes an update log — require canEdit.
+  try {
+    assertCanEdit(ctx);
+  } catch (e) {
+    if (e instanceof PermissionError) return formError(e.message);
+    throw e;
+  }
+
+  const subjectType = parseSubjectType(formData.get("subjectType"));
+  const subjectId = String(formData.get("subjectId") || "").trim();
+  if (!subjectType || !subjectId) return formError("缺少主体");
+
+  const whereBase =
+    subjectType === "SUPPLY_OFFER"
+      ? { supplyOfferId: subjectId }
+      : { customerLeadId: subjectId };
+
+  const [original, signed] = await Promise.all([
+    prisma.contractTextVersion.findFirst({
+      where: { ...whereBase, role: "ORIGINAL" as ContractTextRole, status: "CONFIRMED" },
+      orderBy: { confirmedAt: "desc" },
+    }),
+    prisma.contractTextVersion.findFirst({
+      where: { ...whereBase, role: "SIGNED" as ContractTextRole, status: "CONFIRMED" },
+      orderBy: { confirmedAt: "desc" },
+    }),
+  ]);
+
+  if (!original) return formError("尚无已确认的合约原文");
+  if (!signed) return formError("尚无已确认的签回文字");
+
+  const summary = summarizeDiff(original.bodyText, signed.bodyText);
+  const actor = actorDisplayName(ctx);
+
+  await appendUpdateLog(
+    planContractCompareLog({
+      subjectType,
+      supplyOfferId: subjectType === "SUPPLY_OFFER" ? subjectId : undefined,
+      customerLeadId: subjectType === "CUSTOMER_LEAD" ? subjectId : undefined,
+      actorUserId: ctx.userId,
+      actorDisplayName: actor,
+      addedLines: summary.addedLines,
+      deletedLines: summary.deletedLines,
+      hasChanges: summary.hasChanges,
+    }),
+  );
+
+  revalidatePath(detailPath(subjectType, subjectId));
+  return {
+    ok: true,
+    message: summary.hasChanges
+      ? `比对完成：新增 ${summary.addedLines} 行 · 删除 ${summary.deletedLines} 行`
+      : "比对完成：无文字差异",
+    diff: {
+      addedLines: summary.addedLines,
+      deletedLines: summary.deletedLines,
+      hasChanges: summary.hasChanges,
+      chunks: summary.chunks,
+    },
+  };
+}
+
+/** Helpers for pages (not actions). */
+export type AttachmentListItem = {
+  id: string;
+  kind: AttachmentKind;
+  fileName: string;
+  mimeType: string | null;
+  sizeBytes: number;
+  fileUrl: string;
+  createdAt: string;
+  uploadedByLabel: string;
+};
+
+export type ContractTextView = {
+  id: string;
+  role: ContractTextRole;
+  status: "DRAFT" | "CONFIRMED" | "SUPERSEDED";
+  bodyText: string;
+  ocrRaw: string | null;
+  aiProofreadMeta: unknown;
+  confirmedAt: string | null;
+  updatedAt: string;
+};

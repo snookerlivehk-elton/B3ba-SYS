@@ -326,3 +326,121 @@ export function planCustomerNoteLog(args: {
     },
   };
 }
+
+export function planAttachmentUploadLog(args: {
+  subjectType: UpdateLogSubjectType;
+  supplyOfferId?: string;
+  customerLeadId?: string;
+  actorUserId: string;
+  actorDisplayName: string;
+  fileName: string;
+  kindLabel: string;
+  attachmentId: string;
+}): AppendUpdateLogInput {
+  return {
+    subjectType: args.subjectType,
+    supplyOfferId: args.supplyOfferId,
+    customerLeadId: args.customerLeadId,
+    eventType: "ATTACHMENT",
+    actorUserId: args.actorUserId,
+    actorDisplayName: args.actorDisplayName,
+    title: `上传附件「${args.fileName}」（${args.kindLabel}）· ${args.actorDisplayName}`,
+    body: null,
+    diff: {
+      action: "upload",
+      attachmentId: args.attachmentId,
+      fileName: args.fileName,
+      kindLabel: args.kindLabel,
+      changedBy: args.actorDisplayName,
+    },
+  };
+}
+
+export function planAttachmentDeleteLog(args: {
+  subjectType: UpdateLogSubjectType;
+  supplyOfferId?: string;
+  customerLeadId?: string;
+  actorUserId: string;
+  actorDisplayName: string;
+  fileName: string;
+  kindLabel: string;
+  attachmentId: string;
+}): AppendUpdateLogInput {
+  return {
+    subjectType: args.subjectType,
+    supplyOfferId: args.supplyOfferId,
+    customerLeadId: args.customerLeadId,
+    eventType: "ATTACHMENT",
+    actorUserId: args.actorUserId,
+    actorDisplayName: args.actorDisplayName,
+    title: `删除附件「${args.fileName}」（${args.kindLabel}）· ${args.actorDisplayName}`,
+    body: null,
+    diff: {
+      action: "delete",
+      attachmentId: args.attachmentId,
+      fileName: args.fileName,
+      kindLabel: args.kindLabel,
+      changedBy: args.actorDisplayName,
+    },
+  };
+}
+
+export function planContractTextConfirmLog(args: {
+  subjectType: UpdateLogSubjectType;
+  supplyOfferId?: string;
+  customerLeadId?: string;
+  actorUserId: string;
+  actorDisplayName: string;
+  roleLabel: string;
+  versionId: string;
+  supersededId?: string | null;
+}): AppendUpdateLogInput {
+  return {
+    subjectType: args.subjectType,
+    supplyOfferId: args.supplyOfferId,
+    customerLeadId: args.customerLeadId,
+    eventType: "CONTRACT_TEXT_CONFIRM",
+    actorUserId: args.actorUserId,
+    actorDisplayName: args.actorDisplayName,
+    title: `确认${args.roleLabel} · ${args.actorDisplayName}`,
+    body: null,
+    diff: {
+      action: "confirm",
+      roleLabel: args.roleLabel,
+      versionId: args.versionId,
+      supersededId: args.supersededId ?? null,
+      changedBy: args.actorDisplayName,
+    },
+  };
+}
+
+export function planContractCompareLog(args: {
+  subjectType: UpdateLogSubjectType;
+  supplyOfferId?: string;
+  customerLeadId?: string;
+  actorUserId: string;
+  actorDisplayName: string;
+  addedLines: number;
+  deletedLines: number;
+  hasChanges: boolean;
+}): AppendUpdateLogInput {
+  return {
+    subjectType: args.subjectType,
+    supplyOfferId: args.supplyOfferId,
+    customerLeadId: args.customerLeadId,
+    eventType: "CONTRACT_COMPARE",
+    actorUserId: args.actorUserId,
+    actorDisplayName: args.actorDisplayName,
+    title: `比对原文 vs 签回 · ${args.actorDisplayName}`,
+    body: args.hasChanges
+      ? `新增 ${args.addedLines} 行 · 删除 ${args.deletedLines} 行`
+      : "无文字差异",
+    diff: {
+      action: "compare",
+      addedLines: args.addedLines,
+      deletedLines: args.deletedLines,
+      hasChanges: args.hasChanges,
+      changedBy: args.actorDisplayName,
+    },
+  };
+}
