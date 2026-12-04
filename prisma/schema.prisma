@@ -22,7 +22,7 @@ enum PartyRole {
   INTERMEDIARY
 }
 
-/// 現行盤／熱門盤／已售／封盤
+/// 在售／熱門／已售／封存
 enum SupplyStatus {
   CURRENT
   HOT

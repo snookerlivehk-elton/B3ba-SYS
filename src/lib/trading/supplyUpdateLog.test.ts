@@ -74,7 +74,7 @@ describe("supply update-log planners", () => {
       actorUserId: "u1",
       actorDisplayName: "业务用户 A",
       title: "H100 热门",
-      statusLabel: "热门盘",
+      statusLabel: "热门",
       partyName: "诚渊供应链",
       isIncomplete: true,
     });
@@ -82,7 +82,7 @@ describe("supply update-log planners", () => {
       subjectType: "SUPPLY_OFFER",
       supplyOfferId: "s1",
       eventType: "CREATED",
-      title: "建立货源「H100 热门」（热门盘 · 诚渊供应链）",
+      title: "建立货源「H100 热门」（热门 · 诚渊供应链）",
     });
     expect(log.diff).toMatchObject({
       isIncomplete: true,

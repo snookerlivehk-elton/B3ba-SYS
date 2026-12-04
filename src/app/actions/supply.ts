@@ -56,7 +56,7 @@ export async function createSupplyAction(
   }
 
   const status = parseSupplyStatus(formData.get("status"));
-  if (!status) return formError("请选择状态：现行盘／热门盘／已售／封盘");
+  if (!status) return formError("请选择状态：在售／热门／已售／封存");
 
   const values = supplyValuesFromForm({
     partyId: String(formData.get("partyId") || ""),
@@ -175,7 +175,7 @@ export async function updateSupplyAction(
   if (!supplyOfferId) return formError("缺少货源 id");
 
   const status = parseSupplyStatus(formData.get("status"));
-  if (!status) return formError("请选择状态：现行盘／热门盘／已售／封盘");
+  if (!status) return formError("请选择状态：在售／热门／已售／封存");
 
   const values = supplyValuesFromForm({
     partyId: String(formData.get("partyId") || ""),

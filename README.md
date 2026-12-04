@@ -86,7 +86,7 @@ npm test
 | 路由 | 说明 |
 |------|------|
 | `/` | 工作台 |
-| `/supplies` · `/supplies/[id]` | 货源（状态：现行盘／热门盘／已售／封盘） |
+| `/supplies` · `/supplies/[id]` | 货源（状态：在售／热门／已售／封存） |
 | `/customers` · `/customers/[id]` | 客源（状态：实客／一般／封存） |
 | `/parties` · `/parties/[id]` | 供货商·中介人名单 |
 | `/settings` | 系统设定（仅 `SYS_ADMIN`） |
