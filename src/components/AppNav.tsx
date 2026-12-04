@@ -12,40 +12,37 @@ const links = [
 
 export function AppNav({ ctx }: { ctx: TradingContext }) {
   return (
-    <header
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: "1rem",
-        padding: "0.75rem 1.25rem",
-        borderBottom: "1px solid #d8dde5",
-        background: "#f7f8fa",
-      }}
-    >
-      <Link href="/" style={{ fontWeight: 700, color: "#1a1f2c", textDecoration: "none" }}>
-        B3ba-SYS
-      </Link>
-      <nav style={{ display: "flex", gap: "0.75rem", flex: 1 }}>
+    <header className="app-nav">
+      <div className="app-nav__top">
+        <Link href="/" className="app-nav__brand">
+          B3ba-SYS
+        </Link>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+          <span className="app-nav__user">
+            {ctx.name || ctx.email}
+            <br />
+            {roleLabel(ctx.role)}
+            {!ctx.canEdit ? " · 唯读" : ""}
+          </span>
+          <form action={logoutAction}>
+            <button type="submit" className="app-nav__logout">
+              退出
+            </button>
+          </form>
+        </div>
+      </div>
+      <nav className="app-nav__links" aria-label="主导航">
         {links.map((l) => (
-          <Link key={l.href} href={l.href} style={{ color: "#2b3445", textDecoration: "none" }}>
+          <Link key={l.href} href={l.href} className="app-nav__link">
             {l.label}
           </Link>
         ))}
         {ctx.isSysAdmin ? (
-          <Link href="/settings" style={{ color: "#2b3445", textDecoration: "none" }}>
+          <Link href="/settings" className="app-nav__link">
             设定
           </Link>
         ) : null}
       </nav>
-      <span style={{ fontSize: "0.875rem", color: "#5a6475" }}>
-        {ctx.name || ctx.email} · {roleLabel(ctx.role)}
-        {!ctx.canEdit ? " · 唯读" : ""}
-      </span>
-      <form action={logoutAction}>
-        <button type="submit" style={{ cursor: "pointer" }}>
-          退出
-        </button>
-      </form>
     </header>
   );
 }

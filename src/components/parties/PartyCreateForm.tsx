@@ -15,12 +15,12 @@ export function PartyCreateForm() {
   return (
     <form action={formAction}>
       <PartyFormFields />
-      {state.error ? (
-        <p style={{ color: "#b42318", margin: "0 0 0.75rem" }}>{state.error}</p>
-      ) : null}
-      <button type="submit" disabled={pending} style={{ cursor: "pointer" }}>
-        {pending ? "建立中…" : "建立联络人"}
-      </button>
+      {state.error ? <p className="form-msg--error">{state.error}</p> : null}
+      <div className="party-sticky-actions">
+        <button type="submit" disabled={pending} className="btn-primary">
+          {pending ? "建立中…" : "建立联络人"}
+        </button>
+      </div>
     </form>
   );
 }

@@ -8,7 +8,7 @@ export default async function AppLayout({
 }) {
   const ctx = await requireTradingContext();
   return (
-    <div style={{ minHeight: "100vh", background: "#f4f6f9" }}>
+    <div className="app-shell">
       <AppNav ctx={ctx} />
       {children}
     </div>

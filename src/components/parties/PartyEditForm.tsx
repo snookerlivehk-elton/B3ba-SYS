@@ -42,18 +42,18 @@ export function PartyEditForm({
           address: party.address,
         }}
       />
-      {state.error ? (
-        <p style={{ color: "#b42318", margin: "0 0 0.75rem" }}>{state.error}</p>
-      ) : null}
+      {state.error ? <p className="form-msg--error">{state.error}</p> : null}
       {state.ok && !state.error ? (
-        <p style={{ color: "#027a48", margin: "0 0 0.75rem" }}>已保存并写入更新日志</p>
+        <p className="form-msg--ok">已保存并写入更新日志</p>
       ) : null}
       {canEdit ? (
-        <button type="submit" disabled={pending} style={{ cursor: "pointer" }}>
-          {pending ? "保存中…" : "保存变更"}
-        </button>
+        <div className="party-sticky-actions">
+          <button type="submit" disabled={pending} className="btn-primary">
+            {pending ? "保存中…" : "保存变更"}
+          </button>
+        </div>
       ) : (
-        <p style={{ margin: 0, color: "#5a6475" }}>唯读：无编辑权限（canEdit=false）</p>
+        <p className="muted">唯读：无编辑权限（canEdit=false）</p>
       )}
     </form>
   );
