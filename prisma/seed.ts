@@ -328,7 +328,7 @@ async function main() {
     actorUserId: userA.id,
     actorName: userA.name || userA.email,
     title: supplyHot.title || "（无标题）",
-    statusLabel: "热门盘",
+    statusLabel: "热门",
     partyName: partySupplier.name,
     isIncomplete: false,
   });
@@ -337,7 +337,7 @@ async function main() {
     actorUserId: userB.id,
     actorName: userB.name || userB.email,
     title: supplyIncomplete.title || "（无标题）",
-    statusLabel: "现行盘",
+    statusLabel: "在售",
     partyName: partyIntermediary.name,
     isIncomplete: true,
   });

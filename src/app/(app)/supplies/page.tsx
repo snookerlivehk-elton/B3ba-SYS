@@ -27,7 +27,7 @@ export default async function SuppliesPage() {
   return (
     <ShellPage
       title="货源"
-      description="状态：现行盘／热门盘／已售／封盘。必选 Party；Save Gate §5.2b；模版备注 ≠ 时间轴日志。"
+      description="状态：在售／热门／已售／封存。必选 Party；Save Gate §5.2b；模版备注 ≠ 时间轴日志。"
     >
       <div className="party-toolbar">
         <p className="party-toolbar__meta">
@@ -48,7 +48,7 @@ export default async function SuppliesPage() {
         <>
           {hot.length > 0 ? (
             <section className="party-section">
-              <h2 className="party-section__title">热门盘</h2>
+              <h2 className="party-section__title">热门</h2>
               <ul className="party-list">
                 {hot.map((offer) => (
                   <SupplyCard key={`hot-${offer.id}`} offer={offer} />
