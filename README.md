@@ -1,1 +1,118 @@
 # B3ba-SYS
+
+内部团队用的 GPU / AI 服务器设备 **货源 + 客源 + 供货商／中介人（Party）** 登录协作平台骨架（Phase 0，已对齐 **2026-12-05 产品修订**）。
+
+- **栈：** Next.js App Router · Prisma · PostgreSQL · Server Actions
+- **Auth：** 完全独立会话；**不**与 deco_sys SSO 耦合；`SYS_ADMIN` + `USER` + per-user **`canEdit`**
+- **可见性：** 默认**全员可看可编**（废止旧 R5「他人非 PII／公司名全遮罩」预设）
+- **IA：** **仅四页** — 货源／客源／供货商·中介人／设定（匹配不在一级导航）
+- **数据：** 独立 Postgres；附件 blob → **阿里云 OSS**，元数据在 Postgres
+- **部署目标：** 阿里云（Alibaba Cloud）
+
+产品权威：仓库外 Project docs `product-revision-2026-12-05.md` · `dev-plan.md` · `preferences.md`。
+
+## 本地运行
+
+### 1. 依赖
+
+- Node.js 20+
+- Docker + Docker Compose（本地 Postgres）
+
+### 2. 启动数据库
+
+```bash
+cp .env.example .env
+# 按需修改 AUTH_SECRET 等
+npm install
+npm run db:up
+```
+
+`docker-compose.yml` 默认：
+
+| 项 | 值 |
+|----|----|
+| Host | `localhost:5432` |
+| User / Password | `b3ba` / `b3ba` |
+| Database | `b3ba_sys` |
+| `DATABASE_URL` | `postgresql://b3ba:b3ba@localhost:5432/b3ba_sys?schema=public` |
+
+### 3. 迁移与种子
+
+```bash
+npx prisma migrate dev   # 或 npm run db:migrate
+npm run db:seed
+```
+
+种子账号（密码均为 `demo-pass-change-me`）：
+
+| Email | 角色 | canEdit |
+|-------|------|---------|
+| `admin@demo` | `SYS_ADMIN` | true |
+| `user-a@demo` | `USER` | true |
+| `user-b@demo` | `USER` | true |
+| `user-c@demo` | `USER` | **false**（唯读演示） |
+
+另种子：Party「诚渊供应链」（供货商）、「星河中介」（中介人）；币种 `CNY`／`HKD`／`USD`／`USDT`；交易条件 LC／TT／CASH／PREPAID／OA／MIXED。
+
+### 4. 开发服务器
+
+```bash
+npm run dev
+```
+
+打开 [http://localhost:3000](http://localhost:3000) → `/login`。
+
+### 5. 测试
+
+```bash
+npm test
+```
+
+覆盖 `permissions`（公开可看 + `canEdit`）与 `visibility`（无公司名遮罩；模版备注 log 文案）。
+
+## 环境变量
+
+见 `.env.example`。要点：
+
+| 变量 | 用途 |
+|------|------|
+| `DATABASE_URL` | 独立 Postgres |
+| `AUTH_SECRET` / `SESSION_COOKIE_NAME` | 独立会话签名 |
+| `OSS_*` | 阿里云 OSS（Phase 0 stub；元数据表已就绪） |
+| `OPENROUTER_*` / `AI_*` | OpenRouter 与各功能模型开关（无 key 时 AI 降级） |
+
+## 路由壳（Phase 0 · 四页 IA）
+
+| 路由 | 说明 |
+|------|------|
+| `/` | 工作台 |
+| `/supplies` · `/supplies/[id]` | 货源（状态：现行盘／热门盘／已售／封盘） |
+| `/customers` · `/customers/[id]` | 客源（状态：实客／一般／封存） |
+| `/parties` · `/parties/[id]` | 供货商·中介人名单 |
+| `/settings` | 系统设定（仅 `SYS_ADMIN`） |
+
+**不起用一级导航：** `/matches`（MatchHit 表可留 schema 供后期）。`/admin` 重定向到 `/settings`。
+
+Schema **不建** `SalesTeam`／`ContactRequest`／`DealIntent`。建货／客 **必须** `partyId`。`templateNote`（模版备注）≠ 时间轴 `NOTE`；Party／货／客共用 `TradingTimelineEntry` update log（含 `TEMPLATE_NOTE_CHANGE`）。
+
+## 锁定产品规则（2026-12-05 摘要）
+
+- 角色：`SYS_ADMIN` + `USER`；编辑看 **`canEdit`**
+- 默认公开协作；无全遮罩预设
+- Party 必选（供货商｜中介人）
+- 不完整货源：徽章 + 提醒 **creator**；不降分、不硬过滤
+- 币种默认 **CNY**；Admin 可新增
+- Save Gate §5.2b（G1–G3）仍适用
+
+## 阿里云部署说明
+
+1. 独立 RDS PostgreSQL → `DATABASE_URL`。
+2. OSS Bucket + `OSS_*`；生产替换 `src/lib/oss/stub.ts`。
+3. ECS／SAE／容器：`npm run build && npm start`；注入密钥。
+4. HTTPS + `NODE_ENV=production`（Cookie `secure`）。
+
+Phase 0 **不做** 完整 CRUD、匹配引擎、合约 AI、真实 OSS 上传、生产发布流水线。
+
+## 许可
+
+私有项目。
