@@ -44,8 +44,10 @@ export default function LoginPage() {
             type="email"
             autoComplete="username"
             required
+            placeholder="admin@demo"
             defaultValue="admin@demo"
-            style={{ padding: "0.5rem 0.6rem" }}
+            onFocus={(e) => e.currentTarget.select()}
+            style={{ padding: "0.7rem 0.75rem", minHeight: "2.75rem", borderRadius: 10, border: "1px solid #c5ccd8" }}
           />
         </label>
         <label style={{ display: "grid", gap: 4 }}>
@@ -55,18 +57,33 @@ export default function LoginPage() {
             type="password"
             autoComplete="current-password"
             required
+            placeholder="demo-pass-change-me"
             defaultValue="demo-pass-change-me"
-            style={{ padding: "0.5rem 0.6rem" }}
+            onFocus={(e) => e.currentTarget.select()}
+            style={{ padding: "0.7rem 0.75rem", minHeight: "2.75rem", borderRadius: 10, border: "1px solid #c5ccd8" }}
           />
         </label>
         {state.error ? (
           <p style={{ color: "#b42318", margin: 0, fontSize: "0.9rem" }}>{state.error}</p>
         ) : null}
-        <button type="submit" disabled={pending} style={{ padding: "0.55rem", cursor: "pointer" }}>
+        <button
+          type="submit"
+          disabled={pending}
+          style={{
+            padding: "0.75rem",
+            minHeight: "2.85rem",
+            cursor: "pointer",
+            border: "none",
+            borderRadius: 10,
+            background: "#1a1f2c",
+            color: "#fff",
+            fontWeight: 600,
+          }}
+        >
           {pending ? "登录中…" : "登录"}
         </button>
         <p style={{ margin: 0, fontSize: "0.8rem", color: "#6b7280" }}>
-          种子：admin@demo / user-a@demo / user-b@demo / user-c@demo
+          种子：admin@demo · user-a/b@demo · user-c@demo（唯读）／密码 demo-pass-change-me
         </p>
       </form>
     </main>

@@ -150,6 +150,58 @@ async function main() {
     },
   });
 
+  async function ensurePartyCreatedLog(args: {
+    partyId: string;
+    actorUserId: string;
+    actorName: string;
+    partyName: string;
+    roleLabel: string;
+  }) {
+    const existing = await prisma.tradingTimelineEntry.findFirst({
+      where: {
+        partyId: args.partyId,
+        eventType: "CREATED",
+        voided: false,
+      },
+    });
+    if (existing) return;
+    const createdAt = new Date();
+    await prisma.tradingTimelineEntry.create({
+      data: {
+        subjectType: "PARTY",
+        partyId: args.partyId,
+        eventType: "CREATED",
+        actorUserId: args.actorUserId,
+        title: `建立联络人「${args.partyName}」（${args.roleLabel}）`,
+        diff: {
+          name: args.partyName,
+          roleLabel: args.roleLabel,
+          createdBy: args.actorName,
+        },
+        createdAt,
+      },
+    });
+    await prisma.party.update({
+      where: { id: args.partyId },
+      data: { lastTimelineAt: createdAt },
+    });
+  }
+
+  await ensurePartyCreatedLog({
+    partyId: partySupplier.id,
+    actorUserId: admin.id,
+    actorName: admin.name || admin.email,
+    partyName: partySupplier.name,
+    roleLabel: "供货商",
+  });
+  await ensurePartyCreatedLog({
+    partyId: partyIntermediary.id,
+    actorUserId: userA.id,
+    actorName: userA.name || userA.email,
+    partyName: partyIntermediary.name,
+    roleLabel: "中介人",
+  });
+
   console.log("Seeded users:", {
     admin: admin.email,
     userA: userA.email,
