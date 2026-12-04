@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getObjectStorage, isOssLiveConfigured } from "@/lib/oss";
 import { LocalObjectStorage } from "@/lib/oss/local";
 import { getTradingContext } from "@/lib/auth/session";
 
 export const runtime = "nodejs";
 
 /**
- * Serve local/dev stub blobs. Production should use OSS signed URLs instead.
+ * Serve local/dev stub blobs. When Aliyun OSS is configured, redirect to a signed URL.
  */
 export async function GET(
   _req: NextRequest,
@@ -20,6 +21,14 @@ export async function GET(
   const key = parts.map(decodeURIComponent).join("/");
   if (!key || key.includes("..")) {
     return NextResponse.json({ error: "Bad key" }, { status: 400 });
+  }
+
+  if (isOssLiveConfigured()) {
+    const signed = await getObjectStorage().getSignedUrl({
+      key,
+      expiresSeconds: 3600,
+    });
+    return NextResponse.redirect(signed);
   }
 
   const storage = new LocalObjectStorage();

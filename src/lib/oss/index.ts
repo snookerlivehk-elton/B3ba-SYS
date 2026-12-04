@@ -1,31 +1,31 @@
+import { AliyunObjectStorage } from "./aliyun";
 import { LocalObjectStorage } from "./local";
 import type { ObjectStorage } from "./types";
 
 export type { ObjectStorage, UploadInput, UploadResult, SignedUrlOptions } from "./types";
 export { buildStorageKey, LocalObjectStorage } from "./local";
+export { AliyunObjectStorage } from "./aliyun";
 
 let cached: ObjectStorage | null = null;
 
-function hasOssCredentials(): boolean {
+export function hasOssCredentials(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
   return Boolean(
-    process.env.OSS_ACCESS_KEY_ID?.trim() &&
-      process.env.OSS_ACCESS_KEY_SECRET?.trim() &&
-      process.env.OSS_BUCKET?.trim(),
+    env.OSS_ACCESS_KEY_ID?.trim() &&
+      env.OSS_ACCESS_KEY_SECRET?.trim() &&
+      env.OSS_BUCKET?.trim(),
   );
 }
 
 /**
  * Returns Aliyun OSS client when OSS_* is configured; otherwise local/dev stub.
- * Real OSS SDK wiring can replace the stub branch without changing call sites.
  */
 export function getObjectStorage(): ObjectStorage {
   if (cached) return cached;
   if (hasOssCredentials()) {
-    // Production path: prefer dedicated Aliyun client when wired.
-    // Until ali-oss is added as a dependency, fall through to local with a warning log.
-    console.warn(
-      "[oss] OSS credentials present but Aliyun SDK client not bundled in this build; using local storage adapter. Set OSS_LOCAL_DIR or mount uploads for persistence.",
-    );
+    cached = new AliyunObjectStorage();
+    return cached;
   }
   cached = new LocalObjectStorage();
   return cached;
@@ -37,4 +37,22 @@ export function resetObjectStorageForTests(): void {
 
 export function isOssLiveConfigured(): boolean {
   return hasOssCredentials();
+}
+
+/**
+ * Prefer a fresh signed URL when OSS is live; otherwise keep the stored/local URL.
+ */
+export async function resolveObjectDownloadUrl(args: {
+  storageKey: string | null | undefined;
+  storedUrl: string | null | undefined;
+  expiresSeconds?: number;
+}): Promise<string> {
+  const key = args.storageKey?.trim();
+  if (key && hasOssCredentials()) {
+    return getObjectStorage().getSignedUrl({
+      key,
+      expiresSeconds: args.expiresSeconds ?? 3600,
+    });
+  }
+  return (args.storedUrl || "").trim();
 }

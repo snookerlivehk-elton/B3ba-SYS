@@ -35,7 +35,6 @@ import {
   type SpecBomRow,
 } from "@/lib/trading/specBom";
 import { buildStorageKey, getObjectStorage } from "@/lib/oss";
-import { LocalObjectStorage } from "@/lib/oss/local";
 import { getOcrProvider } from "@/lib/ocr";
 import { proofreadContractText } from "@/lib/ai/proofread";
 import { extractSpecBom } from "@/lib/ai/specExtract";
@@ -368,10 +367,7 @@ export async function startOcrPipelineAction(
     mimeType = att.mimeType;
     fileName = att.fileName;
     if (att.storageKey) {
-      const storage = getObjectStorage();
-      if (storage instanceof LocalObjectStorage) {
-        bytes = await storage.read(att.storageKey);
-      }
+      bytes = await getObjectStorage().read(att.storageKey);
     }
   }
 
@@ -723,10 +719,7 @@ export async function startSpecOcrPipelineAction(
     mimeType = att.mimeType;
     fileName = att.fileName;
     if (att.storageKey) {
-      const storage = getObjectStorage();
-      if (storage instanceof LocalObjectStorage) {
-        bytes = await storage.read(att.storageKey);
-      }
+      bytes = await getObjectStorage().read(att.storageKey);
     }
   }
 

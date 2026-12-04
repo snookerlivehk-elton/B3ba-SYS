@@ -11,6 +11,7 @@ import { SpecExtractPanel } from "@/components/specs/SpecExtractPanel";
 import { prisma } from "@/lib/db";
 import { requireTradingContext } from "@/lib/auth/require";
 import { canEditRecords } from "@/lib/trading/permissions";
+import { resolveObjectDownloadUrl } from "@/lib/oss";
 import { parseSpecBomRows } from "@/lib/trading/specBom";
 import { CUSTOMER_STATUS_LABELS } from "@/lib/trading/statusLabels";
 
@@ -68,17 +69,22 @@ export default async function CustomerDetailPage({
   const creator = lead.createdBy.name?.trim() || lead.createdBy.email;
   const headline = lead.title.trim() || lead.companyName || "客源详情";
 
-  const attachmentRows = lead.attachments.map((a) => ({
-    id: a.id,
-    kind: a.kind,
-    displayTitle: a.displayTitle,
-    fileName: a.fileName,
-    mimeType: a.mimeType,
-    sizeBytes: a.sizeBytes,
-    fileUrl: a.fileUrl,
-    createdAt: a.createdAt.toISOString(),
-    uploadedByLabel: a.uploadedBy.name?.trim() || a.uploadedBy.email,
-  }));
+  const attachmentRows = await Promise.all(
+    lead.attachments.map(async (a) => ({
+      id: a.id,
+      kind: a.kind,
+      displayTitle: a.displayTitle,
+      fileName: a.fileName,
+      mimeType: a.mimeType,
+      sizeBytes: a.sizeBytes,
+      fileUrl: await resolveObjectDownloadUrl({
+        storageKey: a.storageKey,
+        storedUrl: a.fileUrl,
+      }),
+      createdAt: a.createdAt.toISOString(),
+      uploadedByLabel: a.uploadedBy.name?.trim() || a.uploadedBy.email,
+    })),
+  );
 
   const textRows = lead.contractTexts.map((t) => ({
     id: t.id,
