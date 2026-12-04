@@ -3,15 +3,18 @@
 import { useActionState, useEffect, useRef } from "react";
 import {
   deleteAttachmentAction,
+  renameAttachmentAction,
   uploadAttachmentAction,
   type AttachmentActionState,
 } from "@/app/actions/attachments";
 import { ATTACHMENT_KIND_LABELS } from "@/lib/trading/attachments";
+import { attachmentDisplayLabel } from "@/lib/trading/specBom";
 import type { AttachmentKind } from "@prisma/client";
 
 export type AttachmentRow = {
   id: string;
   kind: AttachmentKind;
+  displayTitle: string | null;
   fileName: string;
   mimeType: string | null;
   sizeBytes: number;
@@ -47,6 +50,10 @@ export function ContractAttachmentsPanel({
     deleteAttachmentAction,
     initial,
   );
+  const [renState, renAction, renPending] = useActionState(
+    renameAttachmentAction,
+    initial,
+  );
   const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
@@ -59,39 +66,71 @@ export function ContractAttachmentsPanel({
         <p className="muted">尚无附件</p>
       ) : (
         <ul className="contract-attach-list">
-          {attachments.map((a) => (
-            <li key={a.id} className="contract-attach-item">
-              <div className="contract-attach-item__main">
-                <a
-                  href={a.fileUrl}
-                  className="contract-attach-item__name"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {a.fileName}
-                </a>
-                <p className="contract-attach-item__meta">
-                  {ATTACHMENT_KIND_LABELS[a.kind]} · {formatBytes(a.sizeBytes)} ·{" "}
-                  {a.uploadedByLabel} ·{" "}
-                  {new Date(a.createdAt).toLocaleString("zh-CN", {
-                    timeZone: "Asia/Shanghai",
-                  })}
-                </p>
-              </div>
-              {canEdit ? (
-                <form action={delAction}>
-                  <input type="hidden" name="attachmentId" value={a.id} />
-                  <button
-                    type="submit"
-                    className="btn-secondary btn-secondary--compact"
-                    disabled={delPending}
+          {attachments.map((a) => {
+            const label = attachmentDisplayLabel({
+              displayTitle: a.displayTitle,
+              fileName: a.fileName,
+            });
+            return (
+              <li key={a.id} className="contract-attach-item">
+                <div className="contract-attach-item__main">
+                  <a
+                    href={a.fileUrl}
+                    className="contract-attach-item__name"
+                    target="_blank"
+                    rel="noreferrer"
                   >
-                    删除
-                  </button>
-                </form>
-              ) : null}
-            </li>
-          ))}
+                    {label}
+                  </a>
+                  <p className="contract-attach-item__meta">
+                    {ATTACHMENT_KIND_LABELS[a.kind]}
+                    {a.displayTitle?.trim() && a.displayTitle.trim() !== a.fileName
+                      ? ` · 档案 ${a.fileName}`
+                      : ""}{" "}
+                    · {formatBytes(a.sizeBytes)} · {a.uploadedByLabel} ·{" "}
+                    {new Date(a.createdAt).toLocaleString("zh-CN", {
+                      timeZone: "Asia/Shanghai",
+                    })}
+                  </p>
+                  {canEdit ? (
+                    <form action={renAction} className="contract-rename">
+                      <input type="hidden" name="attachmentId" value={a.id} />
+                      <label className="field field--inline">
+                        <span className="field__label">显示名</span>
+                        <input
+                          type="text"
+                          name="displayTitle"
+                          className="field__control"
+                          defaultValue={a.displayTitle || ""}
+                          placeholder="如 BOM、规格表"
+                          maxLength={120}
+                        />
+                      </label>
+                      <button
+                        type="submit"
+                        className="btn-secondary btn-secondary--compact"
+                        disabled={renPending}
+                      >
+                        保存名称
+                      </button>
+                    </form>
+                  ) : null}
+                </div>
+                {canEdit ? (
+                  <form action={delAction}>
+                    <input type="hidden" name="attachmentId" value={a.id} />
+                    <button
+                      type="submit"
+                      className="btn-secondary btn-secondary--compact"
+                      disabled={delPending}
+                    >
+                      删除
+                    </button>
+                  </form>
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       )}
 
@@ -100,6 +139,12 @@ export function ContractAttachmentsPanel({
       ) : null}
       {delState.ok && delState.message ? (
         <p className="form-msg--ok">{delState.message}</p>
+      ) : null}
+      {renState.error ? (
+        <p className="form-msg--error">{renState.error}</p>
+      ) : null}
+      {renState.ok && renState.message ? (
+        <p className="form-msg--ok">{renState.message}</p>
       ) : null}
 
       {canEdit ? (
@@ -111,8 +156,19 @@ export function ContractAttachmentsPanel({
             <select name="kind" className="field__control" defaultValue="OTHER">
               <option value="ORIGINAL">原生合约（ORIGINAL）</option>
               <option value="SIGNED">签回合约（SIGNED）</option>
+              <option value="SPEC">规格／BOM（SPEC）</option>
               <option value="OTHER">一般附件（OTHER）</option>
             </select>
+          </label>
+          <label className="field">
+            <span className="field__label">显示名（可选，便于分类）</span>
+            <input
+              type="text"
+              name="displayTitle"
+              className="field__control"
+              placeholder="如 BOM、规格表、Dell 清单"
+              maxLength={120}
+            />
           </label>
           <label className="field">
             <span className="field__label">选择档案（PDF／图片／文件）</span>

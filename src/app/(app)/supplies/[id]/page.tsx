@@ -7,9 +7,11 @@ import { SupplyNoteForm } from "@/components/supplies/SupplyNoteForm";
 import { SupplyTimeline } from "@/components/supplies/SupplyTimeline";
 import { ContractAttachmentsPanel } from "@/components/contracts/ContractAttachmentsPanel";
 import { ContractTextPanel } from "@/components/contracts/ContractTextPanel";
+import { SpecExtractPanel } from "@/components/specs/SpecExtractPanel";
 import { prisma } from "@/lib/db";
 import { requireTradingContext } from "@/lib/auth/require";
 import { canEditRecords } from "@/lib/trading/permissions";
+import { parseSpecBomRows } from "@/lib/trading/specBom";
 import { SUPPLY_STATUS_LABELS } from "@/lib/trading/statusLabels";
 
 export default async function SupplyDetailPage({
@@ -45,6 +47,10 @@ export default async function SupplyDetailPage({
         where: { status: { in: ["DRAFT", "CONFIRMED"] } },
         orderBy: { updatedAt: "desc" },
       },
+      attachmentTexts: {
+        where: { status: { in: ["DRAFT", "CONFIRMED"] } },
+        orderBy: { updatedAt: "desc" },
+      },
     },
   });
 
@@ -70,6 +76,7 @@ export default async function SupplyDetailPage({
   const attachmentRows = offer.attachments.map((a) => ({
     id: a.id,
     kind: a.kind,
+    displayTitle: a.displayTitle,
     fileName: a.fileName,
     mimeType: a.mimeType,
     sizeBytes: a.sizeBytes,
@@ -85,6 +92,18 @@ export default async function SupplyDetailPage({
     bodyText: t.bodyText,
     ocrRaw: t.ocrRaw,
     aiProofreadMeta: t.aiProofreadMeta,
+    confirmedAt: t.confirmedAt?.toISOString() ?? null,
+    updatedAt: t.updatedAt.toISOString(),
+  }));
+
+  const specTextRows = offer.attachmentTexts.map((t) => ({
+    id: t.id,
+    status: t.status as "DRAFT" | "CONFIRMED" | "SUPERSEDED",
+    bodyText: t.bodyText,
+    structuredRows: parseSpecBomRows(t.structuredRows),
+    ocrRaw: t.ocrRaw,
+    aiProofreadMeta: t.aiProofreadMeta,
+    sourceAttachmentId: t.sourceAttachmentId,
     confirmedAt: t.confirmedAt?.toISOString() ?? null,
     updatedAt: t.updatedAt.toISOString(),
   }));
@@ -143,6 +162,17 @@ export default async function SupplyDetailPage({
           canEdit={canEdit}
           attachments={attachmentRows}
           texts={textRows}
+        />
+      </section>
+
+      <section className="party-section">
+        <h2 className="party-section__title">规格／BOM 提取</h2>
+        <SpecExtractPanel
+          subjectType="SUPPLY_OFFER"
+          subjectId={offer.id}
+          canEdit={canEdit}
+          attachments={attachmentRows}
+          texts={specTextRows}
         />
       </section>
 

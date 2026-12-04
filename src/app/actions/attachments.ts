@@ -11,9 +11,11 @@ import {
 import { appendUpdateLog } from "@/lib/trading/appendUpdateLog";
 import {
   planAttachmentDeleteLog,
+  planAttachmentRenameLog,
   planAttachmentUploadLog,
   planContractCompareLog,
   planContractTextConfirmLog,
+  planSpecTextConfirmLog,
 } from "@/lib/trading/updateLog";
 import {
   ATTACHMENT_KIND_LABELS,
@@ -25,10 +27,18 @@ import {
   parseSubjectType,
   type ContractSubjectType,
 } from "@/lib/trading/attachments";
+import {
+  attachmentDisplayLabel,
+  formatSpecBomRowsJson,
+  parseSpecBomRows,
+  parseSpecBomRowsInput,
+  type SpecBomRow,
+} from "@/lib/trading/specBom";
 import { buildStorageKey, getObjectStorage } from "@/lib/oss";
 import { LocalObjectStorage } from "@/lib/oss/local";
 import { getOcrProvider } from "@/lib/ocr";
 import { proofreadContractText } from "@/lib/ai/proofread";
+import { extractSpecBom } from "@/lib/ai/specExtract";
 import { summarizeDiff } from "@/lib/trading/textDiff";
 
 export type AttachmentActionState = {
@@ -37,6 +47,7 @@ export type AttachmentActionState = {
   message?: string;
   draftId?: string;
   draftBody?: string;
+  draftRowsJson?: string;
   diff?: {
     addedLines: number;
     deletedLines: number;
@@ -90,6 +101,8 @@ export async function uploadAttachmentAction(
   const subjectType = parseSubjectType(formData.get("subjectType"));
   const subjectId = String(formData.get("subjectId") || "").trim();
   const kind = parseAttachmentKind(formData.get("kind")) || "OTHER";
+  const displayTitleRaw = String(formData.get("displayTitle") || "").trim();
+  const displayTitle = displayTitleRaw || null;
   const file = formData.get("file");
 
   if (!subjectType || !subjectId) return formError("缺少主体");
@@ -142,6 +155,7 @@ export async function uploadAttachmentAction(
         supplyOfferId: subjectType === "SUPPLY_OFFER" ? subjectId : null,
         customerLeadId: subjectType === "CUSTOMER_LEAD" ? subjectId : null,
         kind,
+        displayTitle,
         storageKey: uploaded.key,
         fileUrl: uploaded.url,
         fileName: file.name || "upload.bin",
@@ -160,6 +174,7 @@ export async function uploadAttachmentAction(
           attachmentId: row.id,
           fileName: row.fileName,
           kindLabel,
+          displayTitle,
           changedBy: actor,
         },
       },
@@ -169,9 +184,77 @@ export async function uploadAttachmentAction(
   });
 
   revalidatePath(detailPath(subjectType, subjectId));
+  const label = attachmentDisplayLabel({
+    displayTitle: attachment.displayTitle,
+    fileName: attachment.fileName,
+  });
   return {
     ok: true,
-    message: `已上传「${attachment.fileName}」（${kindLabel}）`,
+    message: `已上传「${label}」（${kindLabel}）`,
+  };
+}
+
+export async function renameAttachmentAction(
+  _prev: AttachmentActionState,
+  formData: FormData,
+): Promise<AttachmentActionState> {
+  const ctx = await requireTradingContext();
+  try {
+    assertCanEdit(ctx);
+  } catch (e) {
+    if (e instanceof PermissionError) return formError(e.message);
+    throw e;
+  }
+
+  const attachmentId = String(formData.get("attachmentId") || "").trim();
+  const displayTitleRaw = String(formData.get("displayTitle") || "").trim();
+  const displayTitle = displayTitleRaw || null;
+  if (!attachmentId) return formError("缺少附件");
+
+  const row = await prisma.tradingAttachment.findUnique({
+    where: { id: attachmentId },
+  });
+  if (!row || row.deletedAt) return formError("附件不存在");
+
+  const subjectType: ContractSubjectType | null = row.supplyOfferId
+    ? "SUPPLY_OFFER"
+    : row.customerLeadId
+      ? "CUSTOMER_LEAD"
+      : null;
+  const subjectId = row.supplyOfferId || row.customerLeadId;
+  if (!subjectType || !subjectId) return formError("附件未关联货源／客源");
+
+  const fromTitle = row.displayTitle?.trim() || null;
+  if (fromTitle === displayTitle) {
+    return { ok: true, message: "显示名未变更" };
+  }
+
+  const actor = actorDisplayName(ctx);
+  await prisma.$transaction(async (tx) => {
+    await tx.tradingAttachment.update({
+      where: { id: row.id },
+      data: { displayTitle },
+    });
+    await appendUpdateLog(
+      planAttachmentRenameLog({
+        subjectType,
+        supplyOfferId: row.supplyOfferId ?? undefined,
+        customerLeadId: row.customerLeadId ?? undefined,
+        actorUserId: ctx.userId,
+        actorDisplayName: actor,
+        fileName: row.fileName,
+        attachmentId: row.id,
+        fromTitle,
+        toTitle: displayTitle,
+      }),
+      tx,
+    );
+  });
+
+  revalidatePath(detailPath(subjectType, subjectId));
+  return {
+    ok: true,
+    message: `已更新显示名「${displayTitle || row.fileName}」`,
   };
 }
 
@@ -595,10 +678,350 @@ export async function runContractDiffAction(
   };
 }
 
+/**
+ * SPEC／BOM: OCR → AI extract → DRAFT AttachmentTextVersion.
+ * Never confirms; never overwrites CONFIRMED; never fills template fields.
+ */
+export async function startSpecOcrPipelineAction(
+  _prev: AttachmentActionState,
+  formData: FormData,
+): Promise<AttachmentActionState> {
+  const ctx = await requireTradingContext();
+  try {
+    assertCanEdit(ctx);
+  } catch (e) {
+    if (e instanceof PermissionError) return formError(e.message);
+    throw e;
+  }
+
+  const subjectType = parseSubjectType(formData.get("subjectType"));
+  const subjectId = String(formData.get("subjectId") || "").trim();
+  const attachmentId = String(formData.get("attachmentId") || "").trim() || null;
+  const pasteText = String(formData.get("pasteText") || "");
+
+  if (!subjectType || !subjectId) return formError("缺少主体");
+  if (!(await assertSubjectExists(subjectType, subjectId))) {
+    return formError("找不到货源／客源");
+  }
+
+  let bytes: Buffer | null = null;
+  let mimeType: string | null = null;
+  let fileName: string | null = null;
+
+  if (attachmentId) {
+    const att = await prisma.tradingAttachment.findFirst({
+      where: {
+        id: attachmentId,
+        deletedAt: null,
+        kind: "SPEC",
+        ...(subjectType === "SUPPLY_OFFER"
+          ? { supplyOfferId: subjectId }
+          : { customerLeadId: subjectId }),
+      },
+    });
+    if (!att) return formError("找不到 SPEC 附件");
+    mimeType = att.mimeType;
+    fileName = att.fileName;
+    if (att.storageKey) {
+      const storage = getObjectStorage();
+      if (storage instanceof LocalObjectStorage) {
+        bytes = await storage.read(att.storageKey);
+      }
+    }
+  }
+
+  const ocr = await getOcrProvider().extract({
+    bytes,
+    mimeType,
+    fileName,
+    hintText: pasteText,
+  });
+
+  const extracted = await extractSpecBom({
+    rawText: ocr.text || pasteText,
+  });
+
+  const draftBody = extracted.text || pasteText || ocr.text || "";
+  if (!draftBody.trim() && extracted.rows.length === 0) {
+    return formError(
+      ocr.note ||
+        "未能取得文字：请贴上规格／BOM 内容，或配置 OCR／OpenRouter 后重试",
+    );
+  }
+
+  const rows: SpecBomRow[] = extracted.rows;
+  const meta: Prisma.InputJsonValue = {
+    uncertainSpans: extracted.uncertainSpans,
+    notes: [...(ocr.note ? [ocr.note] : []), ...extracted.notes],
+    ocrProvider: ocr.provider,
+    ocrDegraded: ocr.degraded,
+    extractSkipped: extracted.skipped,
+    extractSkipReason: extracted.skipReason ?? null,
+    model: extracted.model,
+  };
+
+  const draft = await prisma.attachmentTextVersion.create({
+    data: {
+      subjectType,
+      supplyOfferId: subjectType === "SUPPLY_OFFER" ? subjectId : null,
+      customerLeadId: subjectType === "CUSTOMER_LEAD" ? subjectId : null,
+      status: "DRAFT",
+      bodyText: draftBody || formatSpecBomRowsJson(rows),
+      structuredRows: rows,
+      ocrRaw: ocr.text || pasteText || null,
+      aiProofreadMeta: meta,
+      sourceAttachmentId: attachmentId,
+      createdById: ctx.userId,
+    },
+  });
+
+  revalidatePath(detailPath(subjectType, subjectId));
+  return {
+    ok: true,
+    draftId: draft.id,
+    draftBody: draft.bodyText,
+    draftRowsJson: formatSpecBomRowsJson(rows),
+    message: extracted.skipped
+      ? "已生成草稿（AI 提取已降级，请人工整理表列后确认）"
+      : "已生成校对草稿，请检查表列后确认",
+  };
+}
+
+/** Save / update a SPEC DRAFT (text + structured rows JSON). */
+export async function saveSpecTextDraftAction(
+  _prev: AttachmentActionState,
+  formData: FormData,
+): Promise<AttachmentActionState> {
+  const ctx = await requireTradingContext();
+  try {
+    assertCanEdit(ctx);
+  } catch (e) {
+    if (e instanceof PermissionError) return formError(e.message);
+    throw e;
+  }
+
+  const subjectType = parseSubjectType(formData.get("subjectType"));
+  const subjectId = String(formData.get("subjectId") || "").trim();
+  const draftId = String(formData.get("draftId") || "").trim() || null;
+  const attachmentId =
+    String(formData.get("attachmentId") || "").trim() || null;
+  const bodyText = String(formData.get("bodyText") || "");
+  const rowsParsed = parseSpecBomRowsInput(
+    String(formData.get("structuredRowsJson") || ""),
+  );
+  if (rowsParsed.error) return formError(rowsParsed.error);
+
+  if (!subjectType || !subjectId) return formError("缺少主体");
+  if (!bodyText.trim() && rowsParsed.rows.length === 0) {
+    return formError("请输入全文或结构化表列");
+  }
+
+  const rowsJson = rowsParsed.rows as Prisma.InputJsonValue;
+
+  if (draftId) {
+    const existing = await prisma.attachmentTextVersion.findFirst({
+      where: {
+        id: draftId,
+        status: "DRAFT",
+        ...(subjectType === "SUPPLY_OFFER"
+          ? { supplyOfferId: subjectId }
+          : { customerLeadId: subjectId }),
+      },
+    });
+    if (!existing) return formError("草稿不存在");
+    await prisma.attachmentTextVersion.update({
+      where: { id: existing.id },
+      data: {
+        bodyText: bodyText.trim() || existing.bodyText,
+        structuredRows: rowsJson,
+        ...(attachmentId ? { sourceAttachmentId: attachmentId } : {}),
+      },
+    });
+    revalidatePath(detailPath(subjectType, subjectId));
+    return {
+      ok: true,
+      draftId: existing.id,
+      draftBody: bodyText.trim() || existing.bodyText,
+      draftRowsJson: formatSpecBomRowsJson(rowsParsed.rows),
+      message: "草稿已更新",
+    };
+  }
+
+  const draft = await prisma.attachmentTextVersion.create({
+    data: {
+      subjectType,
+      supplyOfferId: subjectType === "SUPPLY_OFFER" ? subjectId : null,
+      customerLeadId: subjectType === "CUSTOMER_LEAD" ? subjectId : null,
+      status: "DRAFT",
+      bodyText: bodyText.trim() || formatSpecBomRowsJson(rowsParsed.rows),
+      structuredRows: rowsJson,
+      aiProofreadMeta: { notes: ["手动贴上／编辑"], skipped: true },
+      sourceAttachmentId: attachmentId,
+      createdById: ctx.userId,
+    },
+  });
+
+  revalidatePath(detailPath(subjectType, subjectId));
+  return {
+    ok: true,
+    draftId: draft.id,
+    draftBody: draft.bodyText,
+    draftRowsJson: formatSpecBomRowsJson(rowsParsed.rows),
+    message: "草稿已保存",
+  };
+}
+
+/**
+ * User confirm SPEC extract: DRAFT → CONFIRMED; previous for same attachment → SUPERSEDED.
+ * Never auto-called from OCR/AI. Does not touch supply template fields.
+ */
+export async function confirmSpecTextAction(
+  _prev: AttachmentActionState,
+  formData: FormData,
+): Promise<AttachmentActionState> {
+  const ctx = await requireTradingContext();
+  try {
+    assertCanEdit(ctx);
+  } catch (e) {
+    if (e instanceof PermissionError) return formError(e.message);
+    throw e;
+  }
+
+  let draftId = String(formData.get("draftId") || "").trim();
+  const bodyText = String(formData.get("bodyText") || "");
+  const rowsParsed = parseSpecBomRowsInput(
+    String(formData.get("structuredRowsJson") || ""),
+  );
+  if (rowsParsed.error) return formError(rowsParsed.error);
+
+  const subjectTypeIn = parseSubjectType(formData.get("subjectType"));
+  const subjectIdIn = String(formData.get("subjectId") || "").trim();
+  const attachmentIdIn =
+    String(formData.get("attachmentId") || "").trim() || null;
+
+  if (!draftId) {
+    if (!subjectTypeIn || !subjectIdIn) {
+      return formError("请先保存草稿或填写主体");
+    }
+    if (!bodyText.trim() && rowsParsed.rows.length === 0) {
+      return formError("确认前请填写全文或表列");
+    }
+    const created = await prisma.attachmentTextVersion.create({
+      data: {
+        subjectType: subjectTypeIn,
+        supplyOfferId: subjectTypeIn === "SUPPLY_OFFER" ? subjectIdIn : null,
+        customerLeadId: subjectTypeIn === "CUSTOMER_LEAD" ? subjectIdIn : null,
+        status: "DRAFT",
+        bodyText: bodyText.trim() || formatSpecBomRowsJson(rowsParsed.rows),
+        structuredRows: rowsParsed.rows as Prisma.InputJsonValue,
+        aiProofreadMeta: { notes: ["确认时自草稿区建立"], skipped: true },
+        sourceAttachmentId: attachmentIdIn,
+        createdById: ctx.userId,
+      },
+    });
+    draftId = created.id;
+  }
+
+  const draft = await prisma.attachmentTextVersion.findUnique({
+    where: { id: draftId },
+    include: {
+      sourceAttachment: {
+        select: { id: true, fileName: true, displayTitle: true },
+      },
+    },
+  });
+  if (!draft || draft.status !== "DRAFT") return formError("草稿不存在或已确认");
+
+  const subjectType = draft.subjectType as ContractSubjectType;
+  const subjectId = draft.supplyOfferId || draft.customerLeadId;
+  if (!subjectId) return formError("草稿未关联主体");
+
+  const finalText = bodyText.trim() ? bodyText : draft.bodyText;
+  const finalRows =
+    rowsParsed.rows.length > 0
+      ? rowsParsed.rows
+      : parseSpecBomRows(draft.structuredRows);
+  if (!finalText.trim() && finalRows.length === 0) {
+    return formError("确认前请填写全文或表列");
+  }
+
+  const actor = actorDisplayName(ctx);
+  const attachmentLabel = draft.sourceAttachment
+    ? attachmentDisplayLabel({
+        displayTitle: draft.sourceAttachment.displayTitle,
+        fileName: draft.sourceAttachment.fileName,
+      })
+    : "手贴规格";
+
+  const confirmed = await prisma.$transaction(async (tx) => {
+    const previousWhere = draft.sourceAttachmentId
+      ? {
+          status: "CONFIRMED" as const,
+          sourceAttachmentId: draft.sourceAttachmentId,
+        }
+      : {
+          status: "CONFIRMED" as const,
+          sourceAttachmentId: null as string | null,
+          ...(draft.supplyOfferId
+            ? { supplyOfferId: draft.supplyOfferId }
+            : { customerLeadId: draft.customerLeadId! }),
+        };
+
+    const previous = await tx.attachmentTextVersion.findFirst({
+      where: previousWhere,
+    });
+
+    if (previous) {
+      await tx.attachmentTextVersion.update({
+        where: { id: previous.id },
+        data: { status: "SUPERSEDED" },
+      });
+    }
+
+    const row = await tx.attachmentTextVersion.update({
+      where: { id: draft.id },
+      data: {
+        bodyText: finalText.trim() || formatSpecBomRowsJson(finalRows),
+        structuredRows: finalRows as Prisma.InputJsonValue,
+        status: "CONFIRMED",
+        confirmedAt: new Date(),
+        confirmedById: ctx.userId,
+      },
+    });
+
+    await appendUpdateLog(
+      planSpecTextConfirmLog({
+        subjectType,
+        supplyOfferId: draft.supplyOfferId ?? undefined,
+        customerLeadId: draft.customerLeadId ?? undefined,
+        actorUserId: ctx.userId,
+        actorDisplayName: actor,
+        versionId: row.id,
+        attachmentLabel,
+        rowCount: finalRows.length,
+        supersededId: previous?.id,
+      }),
+      tx,
+    );
+
+    return row;
+  });
+
+  revalidatePath(detailPath(subjectType, subjectId));
+  return {
+    ok: true,
+    message: `已确认规格／BOM「${attachmentLabel}」（不会被 OCR／AI 自动覆盖；不回填模版）`,
+    draftId: confirmed.id,
+    draftBody: confirmed.bodyText,
+    draftRowsJson: formatSpecBomRowsJson(finalRows),
+  };
+}
+
 /** Helpers for pages (not actions). */
 export type AttachmentListItem = {
   id: string;
   kind: AttachmentKind;
+  displayTitle: string | null;
   fileName: string;
   mimeType: string | null;
   sizeBytes: number;
@@ -614,6 +1037,18 @@ export type ContractTextView = {
   bodyText: string;
   ocrRaw: string | null;
   aiProofreadMeta: unknown;
+  confirmedAt: string | null;
+  updatedAt: string;
+};
+
+export type SpecTextView = {
+  id: string;
+  status: "DRAFT" | "CONFIRMED" | "SUPERSEDED";
+  bodyText: string;
+  structuredRows: SpecBomRow[];
+  ocrRaw: string | null;
+  aiProofreadMeta: unknown;
+  sourceAttachmentId: string | null;
   confirmedAt: string | null;
   updatedAt: string;
 };

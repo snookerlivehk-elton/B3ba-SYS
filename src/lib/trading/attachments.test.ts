@@ -9,21 +9,26 @@ import {
 } from "./attachments";
 import {
   planAttachmentDeleteLog,
+  planAttachmentRenameLog,
   planAttachmentUploadLog,
   planContractCompareLog,
   planContractTextConfirmLog,
+  planSpecTextConfirmLog,
 } from "./updateLog";
 
 describe("attachment parsers", () => {
   it("parses kinds and roles", () => {
     expect(parseAttachmentKind("original")).toBe("ORIGINAL");
     expect(parseAttachmentKind("SIGNED")).toBe("SIGNED");
+    expect(parseAttachmentKind("spec")).toBe("SPEC");
     expect(parseAttachmentKind("x")).toBeNull();
     expect(parseContractTextRole("signed")).toBe("SIGNED");
     expect(parseSubjectType("CUSTOMER_LEAD")).toBe("CUSTOMER_LEAD");
     expect(attachmentKindToTextRole("OTHER")).toBeNull();
     expect(attachmentKindToTextRole("ORIGINAL")).toBe("ORIGINAL");
+    expect(attachmentKindToTextRole("SPEC")).toBeNull();
     expect(ATTACHMENT_KIND_LABELS.SIGNED).toContain("签回");
+    expect(ATTACHMENT_KIND_LABELS.SPEC).toContain("BOM");
   });
 
   it("allows common mime types", () => {
@@ -80,5 +85,29 @@ describe("attachment update-log planners", () => {
     });
     expect(compare.eventType).toBe("CONTRACT_COMPARE");
     expect(compare.body).toContain("新增 2 行");
+
+    const rename = planAttachmentRenameLog({
+      subjectType: "SUPPLY_OFFER",
+      supplyOfferId: "s1",
+      actorUserId: "u1",
+      actorDisplayName: "A",
+      fileName: "bom.jpg",
+      attachmentId: "a3",
+      fromTitle: null,
+      toTitle: "BOM",
+    });
+    expect(rename.diff).toMatchObject({ action: "rename", to: "BOM" });
+
+    const spec = planSpecTextConfirmLog({
+      subjectType: "SUPPLY_OFFER",
+      supplyOfferId: "s1",
+      actorUserId: "u1",
+      actorDisplayName: "A",
+      versionId: "v2",
+      attachmentLabel: "BOM",
+      rowCount: 9,
+    });
+    expect(spec.eventType).toBe("SPEC_TEXT_CONFIRM");
+    expect(spec.body).toContain("9 行");
   });
 });

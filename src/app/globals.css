@@ -680,6 +680,76 @@ textarea.field__control {
   font-weight: 700;
 }
 
+.contract-rename {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.45rem;
+  margin-top: 0.55rem;
+}
+
+.field--inline {
+  flex: 1;
+  min-width: 8rem;
+  margin: 0;
+}
+
+.field__control--mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.8rem;
+}
+
+.spec-confirmed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.spec-confirmed {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.spec-table-wrap {
+  overflow-x: auto;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.spec-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.spec-table th,
+.spec-table td {
+  padding: 0.45rem 0.55rem;
+  border-bottom: 1px solid #eef2f7;
+  text-align: left;
+  vertical-align: top;
+  word-break: break-word;
+}
+
+.spec-table th {
+  background: #f3f5f8;
+  font-weight: 700;
+  color: #2b3445;
+  white-space: nowrap;
+}
+
+.spec-table__qty {
+  white-space: nowrap;
+  width: 3.5rem;
+}
+
+.spec-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
 @media (min-width: 640px) {
   .app-nav {
     flex-direction: row;
