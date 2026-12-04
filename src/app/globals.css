@@ -246,6 +246,12 @@ textarea.field__control {
   color: #6b7280;
 }
 
+/* Inline full-width actions (detail page may have several — do not stack sticky bars). */
+.party-actions {
+  margin-top: 0.75rem;
+}
+
+/* Single primary CTA pages (e.g. create) may pin one bar to the thumb zone. */
 .party-sticky-actions {
   position: sticky;
   bottom: 0;

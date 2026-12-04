@@ -40,7 +40,7 @@ export function PartyNoteForm({
         />
       </label>
       {state.error ? <p className="form-msg--error">{state.error}</p> : null}
-      <div className="party-sticky-actions">
+      <div className="party-actions">
         <button type="submit" disabled={pending} className="btn-primary">
           {pending ? "送出中…" : "写入日志"}
         </button>

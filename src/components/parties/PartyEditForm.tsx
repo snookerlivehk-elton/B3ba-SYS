@@ -47,7 +47,7 @@ export function PartyEditForm({
         <p className="form-msg--ok">已保存并写入更新日志</p>
       ) : null}
       {canEdit ? (
-        <div className="party-sticky-actions">
+        <div className="party-actions">
           <button type="submit" disabled={pending} className="btn-primary">
             {pending ? "保存中…" : "保存变更"}
           </button>
