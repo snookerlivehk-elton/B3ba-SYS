@@ -548,6 +548,67 @@ textarea.field__control {
   border-top: 1px solid #e5e7eb;
 }
 
+.todo-filters {
+  display: flex;
+  gap: 0.4rem;
+  margin-bottom: 0.85rem;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.todo-filters__btn {
+  flex: 1 1 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 2.6rem;
+  min-width: 4.5rem;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid #c5ccd8;
+  border-radius: 10px;
+  background: #eef1f6;
+  color: #2b3445;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.todo-filters__btn.is-active {
+  background: #1a1f2c;
+  border-color: #1a1f2c;
+  color: #fff;
+}
+
+.todo-filters__count {
+  font-size: 0.78rem;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.todo-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.45rem;
+}
+
+.todo-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.6rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.todo-chip--stale {
+  background: #fff4e5;
+  color: #9a3412;
+}
+
 .contract-tabs {
   display: flex;
   gap: 0.4rem;
