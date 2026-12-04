@@ -1,4 +1,4 @@
-import { AppRole, PartyRole, PrismaClient } from "@prisma/client";
+import { AppRole, PartyRole, PrismaClient, SupplyStatus } from "@prisma/client";
 import { hashSync } from "bcryptjs";
 
 const prisma = new PrismaClient();
@@ -202,6 +202,157 @@ async function main() {
     roleLabel: "中介人",
   });
 
+  const supplyHot = await prisma.supplyOffer.upsert({
+    where: { id: "00000000-0000-4000-8000-000000000101" },
+    update: {
+      partyId: partySupplier.id,
+      createdByUserId: userA.id,
+      status: SupplyStatus.HOT,
+      title: "H100 80G 热门现货",
+      goodsForm: "整机",
+      brand: "NVIDIA",
+      model: "H100-80G",
+      quantityAvailable: 8,
+      originRegion: "华南",
+      deliveryRegion: "香港",
+      goodsCondition: "全新",
+      templateNote: "可验货 · 现货优先",
+      isIncomplete: false,
+      missingFields: [],
+    },
+    create: {
+      id: "00000000-0000-4000-8000-000000000101",
+      partyId: partySupplier.id,
+      createdByUserId: userA.id,
+      status: SupplyStatus.HOT,
+      title: "H100 80G 热门现货",
+      goodsForm: "整机",
+      brand: "NVIDIA",
+      model: "H100-80G",
+      quantityAvailable: 8,
+      originRegion: "华南",
+      deliveryRegion: "香港",
+      goodsCondition: "全新",
+      templateNote: "可验货 · 现货优先",
+      isIncomplete: false,
+      missingFields: [],
+      packages: {
+        create: {
+          label: "现货",
+          moq: 1,
+          unitPriceAmount: 180000,
+          currency: "CNY",
+          sortOrder: 0,
+        },
+      },
+    },
+  });
+
+  const supplyIncomplete = await prisma.supplyOffer.upsert({
+    where: { id: "00000000-0000-4000-8000-000000000102" },
+    update: {
+      partyId: partyIntermediary.id,
+      createdByUserId: userB.id,
+      status: SupplyStatus.CURRENT,
+      title: null,
+      goodsForm: "板卡",
+      brand: null,
+      model: "A100-40G",
+      quantityAvailable: 2,
+      isIncomplete: true,
+      missingFields: ["title", "origin", "delivery", "goodsCondition", "packages"],
+    },
+    create: {
+      id: "00000000-0000-4000-8000-000000000102",
+      partyId: partyIntermediary.id,
+      createdByUserId: userB.id,
+      status: SupplyStatus.CURRENT,
+      title: null,
+      goodsForm: "板卡",
+      model: "A100-40G",
+      quantityAvailable: 2,
+      isIncomplete: true,
+      missingFields: ["title", "origin", "delivery", "goodsCondition", "packages"],
+    },
+  });
+
+  async function ensureSupplyCreatedLog(args: {
+    supplyOfferId: string;
+    actorUserId: string;
+    actorName: string;
+    title: string;
+    statusLabel: string;
+    partyName: string;
+    isIncomplete: boolean;
+  }) {
+    const existing = await prisma.tradingTimelineEntry.findFirst({
+      where: {
+        supplyOfferId: args.supplyOfferId,
+        eventType: "CREATED",
+        voided: false,
+      },
+    });
+    if (existing) return;
+    const createdAt = new Date();
+    await prisma.tradingTimelineEntry.create({
+      data: {
+        subjectType: "SUPPLY_OFFER",
+        supplyOfferId: args.supplyOfferId,
+        eventType: "CREATED",
+        actorUserId: args.actorUserId,
+        title: `建立货源「${args.title}」（${args.statusLabel} · ${args.partyName}）`,
+        diff: {
+          title: args.title,
+          statusLabel: args.statusLabel,
+          partyName: args.partyName,
+          isIncomplete: args.isIncomplete,
+          createdBy: args.actorName,
+        },
+        createdAt,
+      },
+    });
+    await prisma.supplyOffer.update({
+      where: { id: args.supplyOfferId },
+      data: { lastTimelineAt: createdAt },
+    });
+  }
+
+  await ensureSupplyCreatedLog({
+    supplyOfferId: supplyHot.id,
+    actorUserId: userA.id,
+    actorName: userA.name || userA.email,
+    title: supplyHot.title || "（无标题）",
+    statusLabel: "热门盘",
+    partyName: partySupplier.name,
+    isIncomplete: false,
+  });
+  await ensureSupplyCreatedLog({
+    supplyOfferId: supplyIncomplete.id,
+    actorUserId: userB.id,
+    actorName: userB.name || userB.email,
+    title: supplyIncomplete.title || "（无标题）",
+    statusLabel: "现行盘",
+    partyName: partyIntermediary.name,
+    isIncomplete: true,
+  });
+
+  // Ensure hot offer has a package even on update path
+  const hotPkg = await prisma.supplyPricePackage.findFirst({
+    where: { supplyOfferId: supplyHot.id },
+  });
+  if (!hotPkg) {
+    await prisma.supplyPricePackage.create({
+      data: {
+        supplyOfferId: supplyHot.id,
+        label: "现货",
+        moq: 1,
+        unitPriceAmount: 180000,
+        currency: "CNY",
+        sortOrder: 0,
+      },
+    });
+  }
+
   console.log("Seeded users:", {
     admin: admin.email,
     userA: userA.email,
@@ -211,6 +362,10 @@ async function main() {
   console.log("Seeded parties:", {
     supplier: partySupplier.name,
     intermediary: partyIntermediary.name,
+  });
+  console.log("Seeded supplies:", {
+    hot: supplyHot.title,
+    incomplete: supplyIncomplete.id,
   });
   console.log("Demo password for all seed users:", DEMO_PASSWORD);
   console.log("Currencies: CNY, HKD, USD, USDT");
