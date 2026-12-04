@@ -3,11 +3,12 @@ import type { TradingContext } from "@/lib/auth/types";
 import { logoutAction } from "@/app/actions/auth";
 import { roleLabel } from "@/lib/trading/permissions";
 
-/** Primary IA = 4 pages only (2026-12-05). Matching is not primary nav. */
+/** Primary IA = 5 pages (2026-12-05). Matching is not primary nav. */
 const links = [
   { href: "/supplies", label: "货源" },
   { href: "/customers", label: "客源" },
   { href: "/parties", label: "供货商·中介人" },
+  { href: "/todos", label: "待办" },
 ] as const;
 
 export function AppNav({ ctx }: { ctx: TradingContext }) {
