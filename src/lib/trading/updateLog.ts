@@ -224,3 +224,105 @@ export function planSupplyNoteLog(args: {
     },
   };
 }
+
+export function planCustomerCreatedLog(args: {
+  customerLeadId: string;
+  actorUserId: string;
+  actorDisplayName: string;
+  title: string;
+  statusLabel: string;
+  partyName: string;
+  isIncomplete: boolean;
+}): AppendUpdateLogInput {
+  const display = args.title.trim() || "（无标题）";
+  return {
+    subjectType: "CUSTOMER_LEAD",
+    customerLeadId: args.customerLeadId,
+    eventType: "CREATED",
+    actorUserId: args.actorUserId,
+    actorDisplayName: args.actorDisplayName,
+    title: `建立客源「${display}」（${args.statusLabel} · ${args.partyName}）`,
+    body: null,
+    diff: {
+      title: args.title,
+      statusLabel: args.statusLabel,
+      partyName: args.partyName,
+      isIncomplete: args.isIncomplete,
+      createdBy: args.actorDisplayName,
+    },
+  };
+}
+
+/** Field / status / template-note change logs for a customer edit. */
+export function planCustomerFieldChangeLogs(args: {
+  customerLeadId: string;
+  actorUserId: string;
+  actorDisplayName: string;
+  changes: Array<{
+    field: string;
+    from: string | null;
+    to: string | null;
+    title: string;
+    isTemplateNote?: boolean;
+    isStatus?: boolean;
+  }>;
+}): AppendUpdateLogInput[] {
+  return args.changes.map((change) => {
+    if (change.isTemplateNote) {
+      const note = buildTemplateNoteChange({
+        actorDisplayName: args.actorDisplayName,
+        from: change.from,
+        to: change.to,
+      });
+      return {
+        subjectType: "CUSTOMER_LEAD" as const,
+        customerLeadId: args.customerLeadId,
+        actorUserId: args.actorUserId,
+        actorDisplayName: args.actorDisplayName,
+        ...note,
+        body: null,
+      };
+    }
+
+    const eventType = change.isStatus
+      ? ("STATUS_CHANGE" as const)
+      : ("FIELD_CHANGE" as const);
+
+    return {
+      subjectType: "CUSTOMER_LEAD" as const,
+      customerLeadId: args.customerLeadId,
+      eventType,
+      actorUserId: args.actorUserId,
+      actorDisplayName: args.actorDisplayName,
+      title: change.title,
+      body: null,
+      diff: {
+        field: change.field,
+        from: change.from,
+        to: change.to,
+        changedBy: args.actorDisplayName,
+      },
+    };
+  });
+}
+
+export function planCustomerNoteLog(args: {
+  customerLeadId: string;
+  actorUserId: string;
+  actorDisplayName: string;
+  body: string;
+}): AppendUpdateLogInput {
+  return {
+    subjectType: "CUSTOMER_LEAD",
+    customerLeadId: args.customerLeadId,
+    eventType: "NOTE",
+    actorUserId: args.actorUserId,
+    actorDisplayName: args.actorDisplayName,
+    title: `日志 · ${args.actorDisplayName}`,
+    body: args.body,
+    diff: {
+      kind: "timeline_note",
+      authoredBy: args.actorDisplayName,
+    },
+  };
+}

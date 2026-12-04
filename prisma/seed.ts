@@ -1,4 +1,10 @@
-import { AppRole, PartyRole, PrismaClient, SupplyStatus } from "@prisma/client";
+import {
+  AppRole,
+  CustomerStatus,
+  PartyRole,
+  PrismaClient,
+  SupplyStatus,
+} from "@prisma/client";
 import { hashSync } from "bcryptjs";
 
 const prisma = new PrismaClient();
@@ -363,9 +369,140 @@ async function main() {
     supplier: partySupplier.name,
     intermediary: partyIntermediary.name,
   });
+  const customerReal = await prisma.customerLead.upsert({
+    where: { id: "00000000-0000-4000-8000-000000000201" },
+    update: {
+      partyId: partyIntermediary.id,
+      createdByUserId: userA.id,
+      status: CustomerStatus.REAL,
+      title: "星河采购 H100 8 卡",
+      companyName: "星河科技",
+      contactName: "陈总",
+      contactPhone: "+86-13800001111",
+      quantityMin: 4,
+      quantityMax: 8,
+      targetPrice: 170000,
+      currency: "CNY",
+      templateNote: "实客 · 可验货",
+      isIncomplete: false,
+      missingFields: [],
+    },
+    create: {
+      id: "00000000-0000-4000-8000-000000000201",
+      partyId: partyIntermediary.id,
+      createdByUserId: userA.id,
+      status: CustomerStatus.REAL,
+      title: "星河采购 H100 8 卡",
+      companyName: "星河科技",
+      contactName: "陈总",
+      contactPhone: "+86-13800001111",
+      quantityMin: 4,
+      quantityMax: 8,
+      targetPrice: 170000,
+      currency: "CNY",
+      templateNote: "实客 · 可验货",
+      isIncomplete: false,
+      missingFields: [],
+    },
+  });
+
+  const customerIncomplete = await prisma.customerLead.upsert({
+    where: { id: "00000000-0000-4000-8000-000000000202" },
+    update: {
+      partyId: partySupplier.id,
+      createdByUserId: userB.id,
+      status: CustomerStatus.GENERAL,
+      title: "一般询价（缺项）",
+      companyName: null,
+      contactName: null,
+      contactPhone: null,
+      contactEmail: null,
+      quantityMin: null,
+      quantityMax: null,
+      targetPrice: null,
+      currency: "CNY",
+      templateNote: null,
+      isIncomplete: true,
+      missingFields: ["companyName", "contact", "quantity", "targetPrice"],
+    },
+    create: {
+      id: "00000000-0000-4000-8000-000000000202",
+      partyId: partySupplier.id,
+      createdByUserId: userB.id,
+      status: CustomerStatus.GENERAL,
+      title: "一般询价（缺项）",
+      isIncomplete: true,
+      missingFields: ["companyName", "contact", "quantity", "targetPrice"],
+    },
+  });
+
+  async function ensureCustomerCreatedLog(args: {
+    customerLeadId: string;
+    actorUserId: string;
+    actorName: string;
+    title: string;
+    statusLabel: string;
+    partyName: string;
+    isIncomplete: boolean;
+  }) {
+    const existing = await prisma.tradingTimelineEntry.findFirst({
+      where: {
+        customerLeadId: args.customerLeadId,
+        eventType: "CREATED",
+        voided: false,
+      },
+    });
+    if (existing) return;
+    const createdAt = new Date();
+    await prisma.tradingTimelineEntry.create({
+      data: {
+        subjectType: "CUSTOMER_LEAD",
+        customerLeadId: args.customerLeadId,
+        eventType: "CREATED",
+        actorUserId: args.actorUserId,
+        title: `建立客源「${args.title}」（${args.statusLabel} · ${args.partyName}）`,
+        diff: {
+          title: args.title,
+          statusLabel: args.statusLabel,
+          partyName: args.partyName,
+          isIncomplete: args.isIncomplete,
+          createdBy: args.actorName,
+        },
+        createdAt,
+      },
+    });
+    await prisma.customerLead.update({
+      where: { id: args.customerLeadId },
+      data: { lastTimelineAt: createdAt },
+    });
+  }
+
+  await ensureCustomerCreatedLog({
+    customerLeadId: customerReal.id,
+    actorUserId: userA.id,
+    actorName: userA.name || userA.email,
+    title: customerReal.title,
+    statusLabel: "实客",
+    partyName: partyIntermediary.name,
+    isIncomplete: false,
+  });
+  await ensureCustomerCreatedLog({
+    customerLeadId: customerIncomplete.id,
+    actorUserId: userB.id,
+    actorName: userB.name || userB.email,
+    title: customerIncomplete.title,
+    statusLabel: "一般",
+    partyName: partySupplier.name,
+    isIncomplete: true,
+  });
+
   console.log("Seeded supplies:", {
     hot: supplyHot.title,
     incomplete: supplyIncomplete.id,
+  });
+  console.log("Seeded customers:", {
+    real: customerReal.title,
+    incomplete: customerIncomplete.id,
   });
   console.log("Demo password for all seed users:", DEMO_PASSWORD);
   console.log("Currencies: CNY, HKD, USD, USDT");

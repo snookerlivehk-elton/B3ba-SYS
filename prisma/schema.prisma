@@ -176,6 +176,9 @@ model CustomerLead {
   templateNote    String?
   specValues      Json           @default("{}")
   tradeTermCodes  String[]       @default([])
+  /// Soft incompleteness (no exact §5.2b on customer — see evaluateCustomerSaveGate)
+  isIncomplete    Boolean        @default(false)
+  missingFields   String[]       @default([])
   lastTimelineAt  DateTime?
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
@@ -188,6 +191,7 @@ model CustomerLead {
   @@index([status, updatedAt])
   @@index([partyId])
   @@index([createdByUserId])
+  @@index([isIncomplete])
   @@index([lastTimelineAt])
 }
 
