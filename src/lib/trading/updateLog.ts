@@ -444,3 +444,66 @@ export function planContractCompareLog(args: {
     },
   };
 }
+
+export function planAttachmentRenameLog(args: {
+  subjectType: UpdateLogSubjectType;
+  supplyOfferId?: string;
+  customerLeadId?: string;
+  actorUserId: string;
+  actorDisplayName: string;
+  fileName: string;
+  attachmentId: string;
+  fromTitle: string | null;
+  toTitle: string | null;
+}): AppendUpdateLogInput {
+  return {
+    subjectType: args.subjectType,
+    supplyOfferId: args.supplyOfferId,
+    customerLeadId: args.customerLeadId,
+    eventType: "ATTACHMENT",
+    actorUserId: args.actorUserId,
+    actorDisplayName: args.actorDisplayName,
+    title: `重命名附件显示名「${args.fileName}」· ${args.actorDisplayName}`,
+    body: null,
+    diff: {
+      action: "rename",
+      attachmentId: args.attachmentId,
+      fileName: args.fileName,
+      field: "displayTitle",
+      from: args.fromTitle,
+      to: args.toTitle,
+      changedBy: args.actorDisplayName,
+    },
+  };
+}
+
+export function planSpecTextConfirmLog(args: {
+  subjectType: UpdateLogSubjectType;
+  supplyOfferId?: string;
+  customerLeadId?: string;
+  actorUserId: string;
+  actorDisplayName: string;
+  versionId: string;
+  attachmentLabel: string;
+  rowCount: number;
+  supersededId?: string | null;
+}): AppendUpdateLogInput {
+  return {
+    subjectType: args.subjectType,
+    supplyOfferId: args.supplyOfferId,
+    customerLeadId: args.customerLeadId,
+    eventType: "SPEC_TEXT_CONFIRM",
+    actorUserId: args.actorUserId,
+    actorDisplayName: args.actorDisplayName,
+    title: `确认规格／BOM「${args.attachmentLabel}」· ${args.actorDisplayName}`,
+    body: args.rowCount > 0 ? `${args.rowCount} 行结构化表列` : null,
+    diff: {
+      action: "confirm_spec",
+      versionId: args.versionId,
+      attachmentLabel: args.attachmentLabel,
+      rowCount: args.rowCount,
+      supersededId: args.supersededId ?? null,
+      changedBy: args.actorDisplayName,
+    },
+  };
+}

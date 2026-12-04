@@ -3,6 +3,7 @@ import type { AttachmentKind, ContractTextRole } from "@prisma/client";
 export const ATTACHMENT_KIND_LABELS: Record<AttachmentKind, string> = {
   ORIGINAL: "原生合约",
   SIGNED: "签回合约",
+  SPEC: "规格／BOM",
   OTHER: "一般附件",
 };
 
@@ -13,7 +14,9 @@ export const CONTRACT_TEXT_ROLE_LABELS: Record<ContractTextRole, string> = {
 
 export function parseAttachmentKind(raw: unknown): AttachmentKind | null {
   const v = String(raw || "").trim().toUpperCase();
-  if (v === "ORIGINAL" || v === "SIGNED" || v === "OTHER") return v;
+  if (v === "ORIGINAL" || v === "SIGNED" || v === "SPEC" || v === "OTHER") {
+    return v;
+  }
   return null;
 }
 

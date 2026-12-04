@@ -16,6 +16,9 @@ const EVENT_LABELS: Partial<Record<TimelineEventType, string>> = {
   NOTE: "日志",
   TEMPLATE_NOTE_CHANGE: "模版备注",
   ATTACHMENT: "附件",
+  CONTRACT_TEXT_CONFIRM: "合约确认",
+  CONTRACT_COMPARE: "合约比对",
+  SPEC_TEXT_CONFIRM: "规格确认",
   SYSTEM: "系统",
 };
 
