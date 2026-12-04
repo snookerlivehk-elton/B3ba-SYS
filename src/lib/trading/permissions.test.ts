@@ -44,10 +44,22 @@ describe("permissions (2026-12-05 public + canEdit)", () => {
     expect(() => assertCanEdit(editor)).not.toThrow();
   });
 
-  it("restricts settings to SYS_ADMIN", () => {
+  it("restricts settings to SYS_ADMIN; USER cannot change system settings", () => {
     expect(canManageSettings(admin)).toBe(true);
     expect(canManageSettings(editor)).toBe(false);
+    expect(canManageSettings(reader)).toBe(false);
     expect(() => assertCanAccessSettings(editor)).toThrow(PermissionError);
+    expect(() => assertCanAccessSettings(reader)).toThrow(/SYS_ADMIN/);
+    expect(() => assertCanAccessSettings(admin)).not.toThrow();
+  });
+
+  it("keeps canEdit gate independent of settings access", () => {
+    // USER with canEdit still cannot open Settings
+    expect(canEditRecords(editor)).toBe(true);
+    expect(canManageSettings(editor)).toBe(false);
+    // USER without canEdit cannot edit records or settings
+    expect(canEditRecords(reader)).toBe(false);
+    expect(canManageSettings(reader)).toBe(false);
   });
 
   it("rejects cross-supply slot ids", () => {
