@@ -1,22 +1,44 @@
 import Link from "next/link";
+import { IncludeArchivedSoldToggle } from "@/components/IncludeArchivedSoldToggle";
 import { ShellPage } from "@/components/ShellPage";
 import { IncompleteBadge } from "@/components/supplies/IncompleteBadge";
 import { prisma } from "@/lib/db";
 import { requireTradingContext } from "@/lib/auth/require";
+import {
+  INCLUDE_ARCHIVED_SOLD_PARAM,
+  customerListStatusWhere,
+  parseIncludeArchivedSold,
+} from "@/lib/trading/activeStatusFilter";
 import { canEditRecords } from "@/lib/trading/permissions";
 import { CUSTOMER_STATUS_LABELS } from "@/lib/trading/statusLabels";
 
-export default async function CustomersPage() {
+export default async function CustomersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ includeArchivedSold?: string }>;
+}) {
   const ctx = await requireTradingContext();
   const canEdit = canEditRecords(ctx);
+  const sp = await searchParams;
+  const includeArchivedSold = parseIncludeArchivedSold(
+    sp.includeArchivedSold ?? sp[INCLUDE_ARCHIVED_SOLD_PARAM],
+  );
 
-  const leads = await prisma.customerLead.findMany({
-    orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }],
-    include: {
-      party: { select: { name: true } },
-      createdBy: { select: { name: true, email: true } },
-    },
-  });
+  const [leads, hiddenCount] = await Promise.all([
+    prisma.customerLead.findMany({
+      where: customerListStatusWhere(includeArchivedSold),
+      orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }],
+      include: {
+        party: { select: { name: true } },
+        createdBy: { select: { name: true, email: true } },
+      },
+    }),
+    includeArchivedSold
+      ? Promise.resolve(0)
+      : prisma.customerLead.count({
+          where: { status: "ARCHIVED" },
+        }),
+  ]);
 
   const real = leads.filter((l) => l.status === "REAL");
   const newest = leads;
@@ -27,11 +49,20 @@ export default async function CustomersPage() {
       description="与货源同形状。状态：实客／一般／封存。必选 Party；模版备注 ≠ 时间轴日志。Save Gate 无 §5.2b，仅 C1 标题 + 软缺项徽章。"
     >
       <div className="party-toolbar">
-        <p className="party-toolbar__meta">
-          共 {leads.length} 笔
-          {real.length > 0 ? ` · 实客 ${real.length}` : ""}
-          {!canEdit ? " · 唯读" : ""}
-        </p>
+        <div className="party-toolbar__row">
+          <p className="party-toolbar__meta">
+            共 {leads.length} 笔
+            {real.length > 0 ? ` · 实客 ${real.length}` : ""}
+            {!includeArchivedSold && hiddenCount > 0
+              ? ` · 已隐藏封存 ${hiddenCount}`
+              : ""}
+            {!canEdit ? " · 唯读" : ""}
+          </p>
+          <IncludeArchivedSoldToggle
+            pathname="/customers"
+            includeArchivedSold={includeArchivedSold}
+          />
+        </div>
         {canEdit ? (
           <Link href="/customers/new" className="btn-primary">
             ＋ 建立客源
@@ -40,7 +71,13 @@ export default async function CustomersPage() {
       </div>
 
       {leads.length === 0 ? (
-        <p className="muted">尚无客源。请先建立 Party，再新增客源。</p>
+        <p className="muted">
+          {includeArchivedSold
+            ? "尚无客源。请先建立 Party，再新增客源。"
+            : hiddenCount > 0
+              ? "目前仅有封存客源。打开「含封存／已售」可查看。"
+              : "尚无客源。请先建立 Party，再新增客源。"}
+        </p>
       ) : (
         <>
           {real.length > 0 ? (

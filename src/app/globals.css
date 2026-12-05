@@ -188,10 +188,59 @@ textarea.field__control {
   margin-bottom: 0.85rem;
 }
 
+.party-toolbar__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.85rem;
+}
+
 .party-toolbar__meta {
   margin: 0;
   color: #5a6475;
   font-size: 0.9rem;
+}
+
+.list-include-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.2rem;
+  padding: 0.25rem 0.65rem;
+  border: 1px solid #c5ccd8;
+  border-radius: 8px;
+  background: #f4f6f9;
+  color: #2b3445;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.list-include-toggle.is-on {
+  background: #e8edf5;
+  border-color: #8a96a8;
+}
+
+.list-include-toggle__box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid #8a96a8;
+  border-radius: 3px;
+  background: #fff;
+  font-size: 0.72rem;
+  line-height: 1;
+  color: #1a1f2c;
+}
+
+.list-include-toggle.is-on .list-include-toggle__box {
+  background: #1a1f2c;
+  border-color: #1a1f2c;
+  color: #fff;
 }
 
 .party-list {
