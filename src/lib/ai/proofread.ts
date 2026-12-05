@@ -1,4 +1,4 @@
-import { resolveChatModel } from "./models";
+import { getConfiguredTextModel } from "./modelConfig";
 
 export type ProofreadUncertainSpan = {
   text: string;
@@ -49,11 +49,7 @@ export async function proofreadContractText(args: {
     };
   }
 
-  const model = resolveChatModel(
-    process.env.AI_MODEL_OCR_ASSIST,
-    process.env.AI_MODEL_CONTRACT,
-    process.env.AI_MODEL_DEFAULT,
-  );
+  const model = await getConfiguredTextModel();
   const base =
     process.env.OPENROUTER_BASE_URL?.trim() || "https://openrouter.ai/api/v1";
   const timeoutMs = Number(process.env.AI_REQUEST_TIMEOUT_MS || 60000);

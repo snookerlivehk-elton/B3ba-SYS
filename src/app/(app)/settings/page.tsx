@@ -1,44 +1,54 @@
 import Link from "next/link";
 import { ShellPage } from "@/components/ShellPage";
+import { AiModelSettingsForm } from "@/components/settings/AiModelSettingsForm";
 import { CurrencyAddForm } from "@/components/settings/CurrencyAddForm";
+import {
+  OPENROUTER_DEEPSEEK_CHAT,
+  OPENROUTER_DEEPSEEK_VISION,
+} from "@/lib/ai/models";
+import { describeConfiguredAiModels } from "@/lib/ai/modelConfig";
 import { requireSettingsContext } from "@/lib/auth/require";
 import { prisma } from "@/lib/db";
 import { roleLabel } from "@/lib/trading/permissions";
 import { DEFAULT_CURRENCY_CODE } from "@/lib/trading/settingsCurrency";
+import { openRouterKeyConfigured } from "@/lib/trading/settingsAiModels";
 
 export default async function SettingsPage() {
   await requireSettingsContext();
 
-  const [users, currencies, tradeTerms, specCategoryCount] = await Promise.all([
-    prisma.user.findMany({
-      orderBy: [{ role: "asc" }, { email: "asc" }],
-      select: {
-        id: true,
-        email: true,
-        name: true,
-        role: true,
-        canEdit: true,
-        isActive: true,
-        createdAt: true,
-      },
-    }),
-    prisma.currencyDict.findMany({
-      where: { isActive: true },
-      orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
-    }),
-    prisma.tradeTermDict.findMany({
-      where: { isActive: true },
-      orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
-    }),
-    prisma.specCategory.count(),
-  ]);
+  const [users, currencies, tradeTerms, specCategoryCount, aiModels] =
+    await Promise.all([
+      prisma.user.findMany({
+        orderBy: [{ role: "asc" }, { email: "asc" }],
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          role: true,
+          canEdit: true,
+          isActive: true,
+          createdAt: true,
+        },
+      }),
+      prisma.currencyDict.findMany({
+        where: { isActive: true },
+        orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
+      }),
+      prisma.tradeTermDict.findMany({
+        where: { isActive: true },
+        orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
+      }),
+      prisma.specCategory.count(),
+      describeConfiguredAiModels(),
+    ]);
 
   const editableCount = users.filter((u) => u.canEdit).length;
+  const keyConfigured = openRouterKeyConfigured();
 
   return (
     <ShellPage
       title="设定"
-      description="仅 SYS_ADMIN：使用者／canEdit、币种与字典。一般使用者无法进入系统设定。"
+      description="仅 SYS_ADMIN：使用者／canEdit、币种、字典与 AI 模型槽。一般使用者无法进入系统设定。"
     >
       <p className="party-toolbar__meta" style={{ marginBottom: "0.85rem" }}>
         使用者 {users.length}（可编辑 {editableCount}）· 币种 {currencies.length}
@@ -79,6 +89,19 @@ export default async function SettingsPage() {
             ))}
           </ul>
         )}
+      </section>
+
+      <section className="party-section">
+        <h2 className="party-section__title">OpenRouter 模型</h2>
+        <AiModelSettingsForm
+          text={aiModels.text}
+          vision={aiModels.vision}
+          keyConfigured={keyConfigured}
+          defaults={{
+            text: OPENROUTER_DEEPSEEK_CHAT,
+            vision: OPENROUTER_DEEPSEEK_VISION,
+          }}
+        />
       </section>
 
       <section className="party-section">
