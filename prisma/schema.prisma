@@ -823,6 +823,11 @@ model DocDraft {
   pdfFileName     String?
   pdfSizeBytes    Int?
   pdfGeneratedAt  DateTime?
+  docxStorageKey  String?
+  docxFileUrl     String?
+  docxFileName    String?
+  docxSizeBytes   Int?
+  docxGeneratedAt DateTime?
   createdByUserId String
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt

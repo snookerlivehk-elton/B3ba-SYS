@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useState } from "react";
 import {
+  exportDocumentDocxAction,
   exportDocumentPdfAction,
   finalizeDocumentAction,
   reviseDocumentAction,
@@ -34,6 +35,8 @@ export function DocumentDraftEditor({
   versions,
   pdfUrl,
   pdfFileName,
+  docxUrl,
+  docxFileName,
 }: {
   draftId: string;
   initialBody: string;
@@ -42,6 +45,8 @@ export function DocumentDraftEditor({
   versions: VersionRow[];
   pdfUrl: string | null;
   pdfFileName: string | null;
+  docxUrl: string | null;
+  docxFileName: string | null;
 }) {
   const [body, setBody] = useState(initialBody);
   const [reviseState, reviseAction, revisePending] = useActionState(
@@ -60,6 +65,10 @@ export function DocumentDraftEditor({
     exportDocumentPdfAction,
     initial,
   );
+  const [docxState, docxAction, docxPending] = useActionState(
+    exportDocumentDocxAction,
+    initial,
+  );
 
   useEffect(() => {
     if (reviseState.bodyText) setBody(reviseState.bodyText);
@@ -75,6 +84,16 @@ export function DocumentDraftEditor({
       window.open(pdfState.pdfUrl, "_blank", "noopener,noreferrer");
     }
   }, [pdfState.pdfUrl]);
+  useEffect(() => {
+    if (docxState.docxUrl) {
+      // Force download／open for mobile Safari／WeChat-friendly attachment flow
+      const a = document.createElement("a");
+      a.href = docxState.docxUrl;
+      a.download = docxState.docxFileName || "document.docx";
+      a.rel = "noopener";
+      a.click();
+    }
+  }, [docxState.docxUrl, docxState.docxFileName]);
 
   const isFinal = status === "FINAL" || Boolean(finalState.ok && finalState.message === "已定稿");
   const flash =
@@ -82,10 +101,12 @@ export function DocumentDraftEditor({
     saveState.error ||
     finalState.error ||
     pdfState.error ||
+    docxState.error ||
     reviseState.message ||
     saveState.message ||
     finalState.message ||
-    pdfState.message;
+    pdfState.message ||
+    docxState.message;
 
   function downloadText() {
     const blob = new Blob([body], { type: "text/plain;charset=utf-8" });
@@ -96,6 +117,9 @@ export function DocumentDraftEditor({
     a.click();
     URL.revokeObjectURL(url);
   }
+
+  const latestPdfUrl = pdfState.pdfUrl || pdfUrl;
+  const latestDocxUrl = docxState.docxUrl || docxUrl;
 
   return (
     <div className="doc-draft-editor">
@@ -118,7 +142,8 @@ export function DocumentDraftEditor({
             reviseState.error ||
             saveState.error ||
             finalState.error ||
-            pdfState.error
+            pdfState.error ||
+            docxState.error
               ? "form-msg--error"
               : "muted"
           }
@@ -179,40 +204,56 @@ export function DocumentDraftEditor({
         </>
       ) : null}
 
-      <div
-        className="doc-export-row"
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          gap: "0.5rem",
-          marginTop: "1rem",
-        }}
-      >
-        <button type="button" className="btn-secondary" onClick={downloadText}>
+      <div className="doc-export-row" role="group" aria-label="导出">
+        <p className="doc-export-row__label">导出</p>
+        <button
+          type="button"
+          className="btn-secondary doc-export-btn"
+          onClick={downloadText}
+        >
           导出文字（.txt）
         </button>
-        <form action={pdfAction}>
+        <form action={pdfAction} className="doc-export-form">
           <input type="hidden" name="draftId" value={draftId} />
           <button
             type="submit"
-            className="btn-primary"
+            className="btn-primary doc-export-btn"
             disabled={pdfPending}
           >
             {pdfPending ? "生成 PDF…" : "导出 PDF"}
           </button>
         </form>
-        {(pdfState.pdfUrl || pdfUrl) && (
+        <form action={docxAction} className="doc-export-form">
+          <input type="hidden" name="draftId" value={draftId} />
+          <button
+            type="submit"
+            className="btn-secondary doc-export-btn"
+            disabled={docxPending}
+          >
+            {docxPending ? "生成 Word…" : "导出 Word（.docx）"}
+          </button>
+        </form>
+        {latestPdfUrl ? (
           <a
-            className="btn-secondary"
-            href={pdfState.pdfUrl || pdfUrl || "#"}
+            className="btn-secondary doc-export-btn"
+            href={latestPdfUrl}
             target="_blank"
             rel="noreferrer"
             download={pdfState.pdfFileName || pdfFileName || undefined}
-            style={{ textAlign: "center" }}
           >
             打开已生成 PDF
           </a>
-        )}
+        ) : null}
+        {latestDocxUrl ? (
+          <a
+            className="btn-secondary doc-export-btn"
+            href={latestDocxUrl}
+            rel="noreferrer"
+            download={docxState.docxFileName || docxFileName || "document.docx"}
+          >
+            下载已生成 Word
+          </a>
+        ) : null}
       </div>
 
       <section style={{ marginTop: "1.25rem" }}>

@@ -14,6 +14,10 @@ import {
   reviseDocumentDraft,
 } from "@/lib/ai/docGen";
 import { buildDocGenPdf } from "@/lib/pdf/docGenPdf";
+import {
+  buildDocGenDocx,
+  buildDocGenDocxFileName,
+} from "@/lib/docx/docGenDocx";
 import { buildDocGenStorageKey, getObjectStorage } from "@/lib/oss";
 import { getOcrProvider } from "@/lib/ocr";
 import {
@@ -38,6 +42,8 @@ export type DocumentActionState = {
   bodyText?: string;
   pdfUrl?: string;
   pdfFileName?: string;
+  docxUrl?: string;
+  docxFileName?: string;
   ocrText?: string;
   notes?: string[];
 };
@@ -509,6 +515,71 @@ export async function exportDocumentPdfAction(
     pdfUrl: uploaded.url,
     pdfFileName: fileName,
     message: "PDF 已生成",
+  };
+}
+
+export async function exportDocumentDocxAction(
+  _prev: DocumentActionState,
+  formData: FormData,
+): Promise<DocumentActionState> {
+  await requireTradingContext();
+  const draftId = String(formData.get("draftId") || "").trim();
+  if (!draftId) return formError("缺少草稿");
+
+  const draft = await prisma.docDraft.findUnique({
+    where: { id: draftId },
+    include: { template: { select: { nameZh: true } } },
+  });
+  if (!draft) return formError("草稿不存在");
+
+  const body =
+    draft.status === "FINAL"
+      ? draft.finalBodyText || draft.bodyText
+      : draft.bodyText;
+  if (!body.trim()) return formError("正文为空，无法导出 Word");
+
+  const title = draft.title || draft.template.nameZh;
+  const fileName = buildDocGenDocxFileName(title);
+
+  let docxBytes: Buffer;
+  try {
+    docxBytes = await buildDocGenDocx({
+      title,
+      templateName: draft.template.nameZh,
+      bodyText: body,
+    });
+  } catch (e) {
+    return formError(
+      e instanceof Error ? e.message : "Word 生成失败",
+    );
+  }
+
+  const key = buildDocGenStorageKey({ draftId: draft.id, fileName });
+  const uploaded = await getObjectStorage().upload({
+    key,
+    body: docxBytes,
+    contentType:
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  });
+
+  await prisma.docDraft.update({
+    where: { id: draft.id },
+    data: {
+      docxStorageKey: uploaded.key,
+      docxFileUrl: uploaded.url,
+      docxFileName: fileName,
+      docxSizeBytes: docxBytes.byteLength,
+      docxGeneratedAt: new Date(),
+    },
+  });
+
+  revalidateDocPaths(draft.id);
+  return {
+    ok: true,
+    draftId: draft.id,
+    docxUrl: uploaded.url,
+    docxFileName: fileName,
+    message: "Word（.docx）已生成",
   };
 }
 
