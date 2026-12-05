@@ -10,10 +10,7 @@ import {
   searchDealSuppliesAction,
 } from "@/app/actions/dealSearch";
 import type { DealSearchOption } from "@/lib/trading/dealSearch";
-import {
-  DealKeywordMultiPicker,
-  DealKeywordSinglePicker,
-} from "./DealKeywordPicker";
+import { DealKeywordMultiPicker } from "./DealKeywordPicker";
 
 const initial: DealActionState = {};
 
@@ -45,32 +42,53 @@ export function DealCreateForm({
       {fromCustomerId ? (
         <input type="hidden" name="fromCustomerId" value={fromCustomerId} />
       ) : null}
+
       {mode === "from-supply" && fixedSupply ? (
         <>
-          <input type="hidden" name="supplyOfferId" value={fixedSupply.id} />
+          <input type="hidden" name="supplyOfferIds" value={fixedSupply.id} />
           <p className="deal-create-fixed">货源已选定：{fixedSupply.label}</p>
+          <DealKeywordMultiPicker
+            name="customerLeadIds"
+            label="客源（可多选 · 每位各建一条洽谈）"
+            search={searchCustomers}
+            placeholder="关键字搜索客源标题／公司／Party…"
+            emptyHint="尚未选择客源。每位客源将建立一条独立洽谈。"
+          />
+          <p
+            className="muted"
+            style={{ fontSize: "0.85rem", marginBottom: "0.75rem" }}
+          >
+            新建状态为「继续」。一货 × N 客 → N 条独立洽谈；写日志／改状态只影响该客源线，同步仅到关联货＋该客。
+          </p>
         </>
-      ) : (
-        <DealKeywordSinglePicker
-          name="supplyOfferId"
-          label="货源（必选）"
-          search={searchSupplies}
-          placeholder="关键字搜索货源标题／品牌／型号／Party…"
-          initialSelected={fixedSupply ?? null}
-        />
-      )}
+      ) : null}
 
-      <DealKeywordMultiPicker
-        name="customerLeadIds"
-        label="客源（可多选 · 每位各建一条洽谈）"
-        search={searchCustomers}
-        locked={fixedCustomer ? [fixedCustomer] : undefined}
-        placeholder="关键字搜索客源标题／公司／Party…"
-      />
-
-      <p className="muted" style={{ fontSize: "0.85rem", marginBottom: "0.75rem" }}>
-        新建洽谈状态为「继续」。多选客源时每位各建一条独立洽谈；写日志／改状态只影响该客源线，同步仅到关联货＋该客。
-      </p>
+      {mode === "from-customer" && fixedCustomer ? (
+        <>
+          <input
+            type="hidden"
+            name="customerLeadIds"
+            value={fixedCustomer.id}
+          />
+          <p className="deal-create-fixed">
+            客源已选定：{fixedCustomer.label}
+            {fixedCustomer.meta ? ` · ${fixedCustomer.meta}` : ""}
+          </p>
+          <DealKeywordMultiPicker
+            name="supplyOfferIds"
+            label="货源（可多选 · 每货各建一条洽谈）"
+            search={searchSupplies}
+            placeholder="关键字搜索货源标题／品牌／型号／Party…"
+            emptyHint="尚未选择货源。每笔货源将建立一条独立洽谈。"
+          />
+          <p
+            className="muted"
+            style={{ fontSize: "0.85rem", marginBottom: "0.75rem" }}
+          >
+            新建状态为「继续」。M 货 × 一客 → M 条独立洽谈；写日志／改状态只影响该货×客线，同步仅到关联货＋该客。
+          </p>
+        </>
+      ) : null}
 
       {state.error ? <p className="form-msg--error">{state.error}</p> : null}
 

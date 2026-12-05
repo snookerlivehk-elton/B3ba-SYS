@@ -64,8 +64,10 @@ function revalidateDealPaths(args: {
 }
 
 /**
- * Create one Deal line per selected customer (1 supply × 1 customer each).
- * Redirects to the single deal, or to the supply／customer hub when N > 1.
+ * Create one Deal line per (supply × customer) pair.
+ * - from-supply: 1 supply × N customers → N lines
+ * - from-customer: M supplies × 1 customer → M lines
+ * Redirects to the single deal, or to the supply／customer hub when count > 1.
  */
 export async function createDealAction(
   _prev: DealActionState,
@@ -79,18 +81,25 @@ export async function createDealAction(
     throw e;
   }
 
-  const supplyOfferId = String(formData.get("supplyOfferId") || "").trim();
-  const customerLeadIds = uniqueIds(formData.getAll("customerLeadIds").map(String));
+  const supplyOfferIds = uniqueIds([
+    ...formData.getAll("supplyOfferIds").map(String),
+    String(formData.get("supplyOfferId") || ""),
+  ]);
+  const customerLeadIds = uniqueIds(
+    formData.getAll("customerLeadIds").map(String),
+  );
   const fromCustomerId = String(formData.get("fromCustomerId") || "").trim();
 
-  if (!supplyOfferId) return formError("请选择货源");
+  if (supplyOfferIds.length === 0) return formError("请至少选择一笔货源");
   if (customerLeadIds.length === 0) return formError("请至少选择一位客源");
 
-  const supply = await prisma.supplyOffer.findUnique({
-    where: { id: supplyOfferId },
+  const supplies = await prisma.supplyOffer.findMany({
+    where: { id: { in: supplyOfferIds } },
     select: { id: true, title: true, brand: true, model: true },
   });
-  if (!supply) return formError("找不到该货源");
+  if (supplies.length !== supplyOfferIds.length) {
+    return formError("部分货源不存在，请重新选择");
+  }
 
   const customers = await prisma.customerLead.findMany({
     where: { id: { in: customerLeadIds } },
@@ -101,59 +110,69 @@ export async function createDealAction(
   }
 
   const actor = actorDisplayName(ctx);
-  const supplyLabel = supplyDisplayLabel(supply);
+  const supplyById = new Map(
+    supplies.map((s) => [s.id, supplyDisplayLabel(s)] as const),
+  );
   const customerById = new Map(
     customers.map((c) => [c.id, customerDisplayLabel(c)] as const),
   );
 
-  const createdIds = await prisma.$transaction(async (tx) => {
-    const ids: string[] = [];
-    for (const customerLeadId of customerLeadIds) {
-      const customerLabel = customerById.get(customerLeadId) || "无标题客源";
-      const created = await tx.deal.create({
-        data: {
-          supplyOfferId,
-          status: "CONTINUE",
-          createdByUserId: ctx.userId,
-          participants: {
-            create: { customerLeadId },
+  type CreatedPair = { dealId: string; supplyOfferId: string };
+  const created = await prisma.$transaction(async (tx) => {
+    const pairs: CreatedPair[] = [];
+    for (const supplyOfferId of supplyOfferIds) {
+      const supplyLabel = supplyById.get(supplyOfferId) || "无标题货源";
+      for (const customerLeadId of customerLeadIds) {
+        const customerLabel =
+          customerById.get(customerLeadId) || "无标题客源";
+        const row = await tx.deal.create({
+          data: {
+            supplyOfferId,
+            status: "CONTINUE",
+            createdByUserId: ctx.userId,
+            participants: {
+              create: { customerLeadId },
+            },
           },
-        },
-      });
+        });
 
-      await appendDealUpdateLog(
-        planDealCreatedLog({
-          dealId: created.id,
-          actorUserId: ctx.userId,
-          actorDisplayName: actor,
-          supplyLabel,
-          customerLabels: [customerLabel],
-        }),
-        tx,
-      );
+        await appendDealUpdateLog(
+          planDealCreatedLog({
+            dealId: row.id,
+            actorUserId: ctx.userId,
+            actorDisplayName: actor,
+            supplyLabel,
+            customerLabels: [customerLabel],
+          }),
+          tx,
+        );
 
-      ids.push(created.id);
+        pairs.push({ dealId: row.id, supplyOfferId });
+      }
     }
-    return ids;
+    return pairs;
   });
 
-  for (const dealId of createdIds) {
+  for (const pair of created) {
     revalidateDealPaths({
-      dealId,
-      supplyOfferId,
+      dealId: pair.dealId,
+      supplyOfferId: pair.supplyOfferId,
       customerLeadIds,
     });
   }
 
-  if (createdIds.length === 1) {
-    redirect(`/deals/${createdIds[0]}`);
+  if (created.length === 1) {
+    redirect(`/deals/${created[0].dealId}`);
   }
 
-  // Hub: supply (or originating customer) lists per-customer deal cards
+  // Hub: originating customer, or the single supply when N customers from one supply
   if (fromCustomerId) {
     redirect(`/customers/${fromCustomerId}`);
   }
-  redirect(`/supplies/${supplyOfferId}`);
+  if (supplyOfferIds.length === 1) {
+    redirect(`/supplies/${supplyOfferIds[0]}`);
+  }
+  redirect(`/supplies/${created[0].supplyOfferId}`);
 }
 
 export async function addDealNoteAction(

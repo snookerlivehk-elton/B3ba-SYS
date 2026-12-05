@@ -37,112 +37,23 @@ function useDebouncedSearch(search: SearchFn, query: string) {
   return { results, pending, searched };
 }
 
-/** Single-select typeahead (supply pick). */
-export function DealKeywordSinglePicker({
-  name,
-  label,
-  search,
-  placeholder = "关键字搜索…",
-  required = true,
-  initialSelected,
-}: {
-  name: string;
-  label: string;
-  search: SearchFn;
-  placeholder?: string;
-  required?: boolean;
-  initialSelected?: DealSearchOption | null;
-}) {
-  const listId = useId();
-  const [keyword, setKeyword] = useState("");
-  const [selected, setSelected] = useState<DealSearchOption | null>(
-    initialSelected ?? null,
-  );
-  const { results, pending, searched } = useDebouncedSearch(search, keyword);
-
-  return (
-    <div className="field deal-keyword-picker">
-      <span className="field__label">{label}</span>
-      <input type="hidden" name={name} value={selected?.id ?? ""} required={required} />
-      {selected ? (
-        <div className="deal-keyword-selected">
-          <div className="deal-keyword-selected__body">
-            <strong>{selected.label}</strong>
-            {selected.meta ? (
-              <span className="muted deal-keyword-selected__meta">
-                {selected.meta}
-              </span>
-            ) : null}
-          </div>
-          <button
-            type="button"
-            className="btn-secondary deal-keyword-clear"
-            onClick={() => {
-              setSelected(null);
-              setKeyword("");
-            }}
-          >
-            更换
-          </button>
-        </div>
-      ) : (
-        <>
-          <input
-            type="search"
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-            placeholder={placeholder}
-            className="field__control"
-            autoComplete="off"
-            aria-label={label}
-            aria-controls={listId}
-          />
-          <div className="deal-keyword-status muted" aria-live="polite">
-            {pending ? "搜索中…" : null}
-            {!pending && searched && results.length === 0
-              ? "无匹配结果"
-              : null}
-          </div>
-          <ul id={listId} className="deal-keyword-results" role="listbox">
-            {results.map((row) => (
-              <li key={row.id}>
-                <button
-                  type="button"
-                  className="deal-keyword-result"
-                  onClick={() => {
-                    setSelected(row);
-                    setKeyword("");
-                  }}
-                >
-                  <span className="deal-keyword-result__label">{row.label}</span>
-                  {row.meta ? (
-                    <span className="deal-keyword-result__meta muted">
-                      {row.meta}
-                    </span>
-                  ) : null}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </div>
-  );
-}
-
-/** Multi-select typeahead (customer pick → one Deal line each). */
+/** Multi-select typeahead (one Deal line per selected item). */
 export function DealKeywordMultiPicker({
   name,
   label,
   search,
   locked,
-  placeholder = "关键字搜索客源…",
+  placeholder = "关键字搜索…",
+  emptyHint = "尚未选择。每项将建立一条独立洽谈。",
+  idleHint = "输入关键字，或从最近结果中选择",
 }: {
   name: string;
   label: string;
   search: SearchFn;
   locked?: DealSearchOption[];
   placeholder?: string;
+  emptyHint?: string;
+  idleHint?: string;
 }) {
   const listId = useId();
   const lockedIds = new Set((locked ?? []).map((r) => r.id));
@@ -198,7 +109,7 @@ export function DealKeywordMultiPicker({
         </ul>
       ) : (
         <p className="muted" style={{ margin: "0 0 0.55rem" }}>
-          尚未选择客源。每位客源将建立一条独立洽谈。
+          {emptyHint}
         </p>
       )}
 
@@ -217,7 +128,7 @@ export function DealKeywordMultiPicker({
         {!pending && searched && visible.length === 0
           ? keyword.trim()
             ? "无匹配结果"
-            : "输入关键字，或从最近客源中选择"
+            : idleHint
           : null}
       </div>
       <ul id={listId} className="deal-keyword-results" role="listbox">

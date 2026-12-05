@@ -771,34 +771,6 @@ textarea.field__control {
   cursor: pointer;
 }
 
-.deal-keyword-selected {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.65rem;
-  padding: 0.7rem 0.8rem;
-  border-radius: 10px;
-  background: #f3f5f8;
-}
-
-.deal-keyword-selected__body {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  min-width: 0;
-}
-
-.deal-keyword-selected__meta {
-  font-size: 0.82rem;
-}
-
-.deal-keyword-clear {
-  flex-shrink: 0;
-  width: auto;
-  min-width: 4.5rem;
-  padding-inline: 0.75rem;
-}
-
 .deal-customer-card {
   display: flex;
   align-items: center;
