@@ -1,1 +1,3 @@
-Droid Sans Fallback (Android) — Apache License 2.0. Used for CJK PDF export.
+Noto Sans SC Regular (Subset OTF) — SIL Open Font License 1.1.
+Bundled for SPEC／BOM PDF export so Latin + CJK glyphs embed correctly.
+Source: https://github.com/notofonts/noto-cjk (Sans SubsetOTF/SC).

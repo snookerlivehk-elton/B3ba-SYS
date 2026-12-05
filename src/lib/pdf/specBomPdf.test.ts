@@ -1,11 +1,43 @@
+import { createRequire } from "module";
 import { describe, expect, it } from "vitest";
 import { buildSpecBomPdf, buildSpecPdfFileName } from "./specBomPdf";
-import { resolveCjkFontPath } from "./font";
+import {
+  collectionFontFace,
+  isCollectionFont,
+  resolveCjkFontPath,
+} from "./font";
+
+const require = createRequire(import.meta.url);
+const fontkit = require("fontkit") as {
+  openSync: (path: string) => {
+    hasGlyphForCodePoint: (codePoint: number) => boolean;
+  };
+};
 
 describe("specBomPdf", () => {
-  it("resolves a CJK font path", () => {
+  it("resolves a CJK font path with Latin + CJK glyphs", () => {
     const p = resolveCjkFontPath();
     expect(p.length).toBeGreaterThan(0);
+    expect(p).toMatch(/NotoSansSC-Regular\.otf$/);
+    const font = fontkit.openSync(p);
+    // Regression: DroidSansFallback lacked ASCII → tofu for VH / PN / digits.
+    for (const ch of "VH systems规格／BOM标题Party内存123金牌") {
+      expect(
+        font.hasGlyphForCodePoint(ch.codePointAt(0)!),
+        `missing glyph for ${JSON.stringify(ch)} in ${p}`,
+      ).toBe(true);
+    }
+  });
+
+  it("picks TTC face names for Noto and WenQuanYi", () => {
+    expect(isCollectionFont("/x/NotoSansCJK-Regular.ttc")).toBe(true);
+    expect(isCollectionFont("/x/NotoSansSC-Regular.otf")).toBe(false);
+    expect(collectionFontFace("/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc")).toBe(
+      "Noto Sans CJK SC",
+    );
+    expect(collectionFontFace("/usr/share/fonts/truetype/wqy/wqy-microhei.ttc")).toBe(
+      "WenQuanYi Micro Hei",
+    );
   });
 
   it("builds a PDF buffer with Chinese header and PN table", async () => {
@@ -24,6 +56,10 @@ describe("specBomPdf", () => {
     });
     expect(buf.slice(0, 5).toString("utf8")).toBe("%PDF-");
     expect(buf.length).toBeGreaterThan(1000);
+    // Embedded subset should name the Noto (or override) face — not Latin-less Droid alone.
+    const asLatin = buf.toString("latin1");
+    expect(asLatin).toMatch(/NotoSansSC|NotoSansCJK|WenQuanYi|MicroHei|DroidSansFallback/);
+    expect(asLatin).toContain("Identity-H");
   });
 
   it("builds a PDF when rows are empty (fulltext only)", async () => {
