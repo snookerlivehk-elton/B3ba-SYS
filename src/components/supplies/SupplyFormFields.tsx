@@ -226,7 +226,7 @@ export function SupplyFormFields({
           readOnly={readOnly}
           defaultValue={defaults?.templateNote ?? ""}
           rows={3}
-          placeholder="属模版本体；变更只记「备注 changed by X」"
+          placeholder="属模版本体；变更记「模版备注 : 旧 -> 新」，不另开时间轴日志"
           className="field__control"
         />
       </label>

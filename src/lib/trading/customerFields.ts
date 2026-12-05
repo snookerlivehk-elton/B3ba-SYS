@@ -2,6 +2,7 @@ import type { CustomerLead, CustomerStatus } from "@prisma/client";
 import { CUSTOMER_STATUS_LABELS } from "./statusLabels";
 import { normalizeOptionalText } from "./partyFields";
 import { parseOptionalFloat } from "./supplyFields";
+import { formatFieldDiffTitle } from "./logDiffFormat";
 
 export const CUSTOMER_EDITABLE_FIELDS = [
   "partyId",
@@ -103,9 +104,11 @@ export function buildCustomerFieldChanges(
       from,
       to,
       label,
-      title: isTemplateNote
-        ? label
-        : `${label}：${formatCustomerFieldValue(field, fromRaw as never, partyNameById)} → ${formatCustomerFieldValue(field, toRaw as never, partyNameById)}`,
+      title: formatFieldDiffTitle(
+        label,
+        formatCustomerFieldValue(field, fromRaw as never, partyNameById),
+        formatCustomerFieldValue(field, toRaw as never, partyNameById),
+      ),
       isTemplateNote,
       isStatus,
     });

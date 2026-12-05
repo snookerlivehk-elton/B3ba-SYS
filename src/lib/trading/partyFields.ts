@@ -1,5 +1,6 @@
 import type { Party, PartyRole } from "@prisma/client";
 import { PARTY_ROLE_LABELS } from "./statusLabels";
+import { formatFieldDiffTitle } from "./logDiffFormat";
 
 export const PARTY_EDITABLE_FIELDS = [
   "role",
@@ -73,7 +74,11 @@ export function buildPartyFieldChanges(
       from,
       to,
       label,
-      title: `${label}：${formatPartyFieldValue(field, from)} → ${formatPartyFieldValue(field, to)}`,
+      title: formatFieldDiffTitle(
+        label,
+        formatPartyFieldValue(field, fromRaw),
+        formatPartyFieldValue(field, toRaw),
+      ),
     });
   }
   return changes;

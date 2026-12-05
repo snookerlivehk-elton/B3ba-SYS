@@ -3,9 +3,11 @@ import {
   planSupplyCreatedLog,
   planSupplyFieldChangeLogs,
   planSupplyNoteLog,
+  planSupplyPackageChangeLogs,
 } from "./updateLog";
 import {
   buildSupplyFieldChanges,
+  buildSupplyPackageChanges,
   supplyValuesFromForm,
 } from "./supplyFields";
 import type { SupplyOffer } from "@prisma/client";
@@ -121,13 +123,101 @@ describe("supply update-log planners", () => {
 
     const statusLog = logs.find((l) => l.eventType === "STATUS_CHANGE");
     const noteLog = logs.find((l) => l.eventType === "TEMPLATE_NOTE_CHANGE");
-    expect(statusLog?.title).toContain("状态");
-    expect(noteLog?.title).toBe("备注 changed by 业务用户 A");
+    expect(statusLog?.title).toBe("状态 : 在售 -> 热门");
+    expect(noteLog?.title).toBe("模版备注 : 旧备注 -> 新备注");
+    expect(noteLog?.body).toBeNull();
     expect(noteLog?.diff).toMatchObject({
       field: "templateNote",
       from: "旧备注",
       to: "新备注",
+      changedBy: "业务用户 A",
     });
+  });
+
+  it("plans quantity field change as 可售数量 : 8 -> 256", () => {
+    const before = offerStub({
+      id: "s1",
+      partyId: "p1",
+      status: "CURRENT",
+      createdByUserId: "u1",
+      quantityAvailable: 8,
+    });
+    const after = supplyValuesFromForm({
+      partyId: "p1",
+      status: "CURRENT",
+      quantityAvailable: 256,
+    });
+    const changes = buildSupplyFieldChanges(before, after);
+    expect(changes).toHaveLength(1);
+    expect(changes[0].title).toBe("可售数量 : 8 -> 256");
+
+    const logs = planSupplyFieldChangeLogs({
+      supplyOfferId: "s1",
+      actorUserId: "u1",
+      actorDisplayName: "业务用户 A",
+      changes,
+    });
+    expect(logs[0].eventType).toBe("FIELD_CHANGE");
+    expect(logs[0].title).toBe("可售数量 : 8 -> 256");
+  });
+
+  it("plans per-field package diffs instead of 套餐资料已更新", () => {
+    const changes = buildSupplyPackageChanges(
+      { moq: 1, unitPriceAmount: 100, currency: "CNY", label: "现货" },
+      { moq: 8, unitPriceAmount: 100, currency: "USD", label: "现货" },
+    );
+    expect(changes.map((c) => c.title).sort()).toEqual([
+      "套餐MOQ : 1 -> 8",
+      "套餐币种 : CNY -> USD",
+    ]);
+
+    const logs = planSupplyPackageChangeLogs({
+      supplyOfferId: "s1",
+      actorUserId: "u1",
+      actorDisplayName: "业务用户 A",
+      changes,
+    });
+    expect(logs.every((l) => l.eventType === "FIELD_CHANGE")).toBe(true);
+    expect(logs.every((l) => l.body === null)).toBe(true);
+    expect(logs.map((l) => l.title)).toEqual(changes.map((c) => c.title));
+  });
+
+  it("plans package clear as before → （空）", () => {
+    const changes = buildSupplyPackageChanges(
+      { moq: 2, unitPriceAmount: 50, currency: "CNY", label: null },
+      null,
+    );
+    expect(changes.find((c) => c.field === "package.moq")?.title).toBe(
+      "套餐MOQ : 2 -> （空）",
+    );
+  });
+
+  it("truncates long template-note titles but keeps full diff", () => {
+    const long = `${"旧".repeat(120)}\n第二行`;
+    const before = offerStub({
+      id: "s1",
+      partyId: "p1",
+      status: "CURRENT",
+      createdByUserId: "u1",
+      templateNote: long,
+    });
+    const after = supplyValuesFromForm({
+      partyId: "p1",
+      status: "CURRENT",
+      templateNote: "新备注",
+    });
+    const changes = buildSupplyFieldChanges(before, after);
+    const logs = planSupplyFieldChangeLogs({
+      supplyOfferId: "s1",
+      actorUserId: "u1",
+      actorDisplayName: "业务用户 A",
+      changes,
+    });
+    expect(logs[0].eventType).toBe("TEMPLATE_NOTE_CHANGE");
+    expect(logs[0].title).toMatch(/^模版备注 : 旧+… -> 新备注$/);
+    expect(logs[0].title?.includes("\n")).toBe(false);
+    expect(logs[0].body).toBeNull();
+    expect(logs[0].diff).toMatchObject({ from: long, to: "新备注" });
   });
 
   it("plans NOTE log with free-text body", () => {

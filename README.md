@@ -68,7 +68,7 @@ npm run dev
 npm test
 ```
 
-覆盖 `permissions`（公开可看 + `canEdit`）与 `visibility`（无公司名遮罩；模版备注 log 文案）。
+覆盖 `permissions`（公开可看 + `canEdit`）与 `visibility`（无公司名遮罩；模版备注 log 为 before→after，非时间轴 NOTE）。
 
 ## 环境变量
 
