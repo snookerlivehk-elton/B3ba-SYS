@@ -722,6 +722,33 @@ textarea.field__control {
   margin-top: 0.65rem;
 }
 
+.supply-ai__media {
+  margin-bottom: 0.65rem;
+}
+
+.supply-ai__upload {
+  margin-bottom: 0.35rem;
+}
+
+.supply-ai__file {
+  padding: 0.35rem 0;
+  font-size: 0.9rem;
+}
+
+.supply-ai__file-summary,
+.supply-ai__ocr-status {
+  margin: 0.25rem 0 0;
+  font-size: 0.85rem;
+  word-break: break-all;
+}
+
+@media (min-width: 640px) {
+  .supply-ai__media {
+    display: grid;
+    gap: 0.35rem;
+  }
+}
+
 .supply-gate-list {
   margin: 0 0 0.75rem;
   padding-left: 1.1rem;
