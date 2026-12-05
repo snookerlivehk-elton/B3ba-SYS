@@ -3,6 +3,7 @@ import {
   ATTACHMENT_KIND_LABELS,
   attachmentKindToTextRole,
   isAllowedAttachmentMime,
+  resolveAllowedAttachmentMime,
   parseAttachmentKind,
   parseContractTextRole,
   parseSubjectType,
@@ -39,6 +40,25 @@ describe("attachment parsers", () => {
     expect(isAllowedAttachmentMime("application/pdf")).toBe(true);
     expect(isAllowedAttachmentMime("image/png")).toBe(true);
     expect(isAllowedAttachmentMime("application/zip")).toBe(false);
+  });
+
+  it("rejects empty or missing mime types", () => {
+    expect(isAllowedAttachmentMime(null)).toBe(false);
+    expect(isAllowedAttachmentMime(undefined)).toBe(false);
+    expect(isAllowedAttachmentMime("")).toBe(false);
+    expect(isAllowedAttachmentMime("   ")).toBe(false);
+  });
+
+  it("resolves mime via extension when browser type is empty", () => {
+    expect(
+      resolveAllowedAttachmentMime({ mime: "", fileName: "a.pdf" }),
+    ).toBe("application/pdf");
+    expect(
+      resolveAllowedAttachmentMime({ mime: null, fileName: "x.exe" }),
+    ).toBeNull();
+    expect(
+      resolveAllowedAttachmentMime({ mime: "application/zip", fileName: "a.pdf" }),
+    ).toBeNull();
   });
 });
 
