@@ -14,6 +14,7 @@ import {
 import type { FieldLexicon } from "@/lib/trading/fieldLexicon";
 import { PACKAGE_TAG_LABELS } from "@/lib/trading/packageTag";
 import { partyDetailHref } from "@/lib/trading/partyReturnNav";
+import { formatPriceRangeWan } from "@/lib/trading/supplyFields";
 import { SUPPLY_STATUS_LABELS } from "@/lib/trading/statusLabels";
 import { SupplyFormFields } from "./SupplyFormFields";
 import type { PartyOption } from "./PartyKeywordSelect";
@@ -43,8 +44,10 @@ export function SupplyEditForm({
     | "moq"
     | "paymentMethods"
     | "currency"
-    | "cost"
-    | "quote"
+    | "costMin"
+    | "costMax"
+    | "quoteMin"
+    | "quoteMax"
     | "offlineCollect"
     | "templateNote"
   >;
@@ -63,12 +66,16 @@ export function SupplyEditForm({
   }, [state]);
 
   if (!editing) {
-    const quote =
-      offer.quote != null
-        ? `${offer.quote} ${offer.currency || "CNY"}`
-        : null;
-    const cost =
-      offer.cost != null ? `${offer.cost} ${offer.currency || "CNY"}` : null;
+    const quote = formatPriceRangeWan(
+      offer.quoteMin,
+      offer.quoteMax,
+      offer.currency || "CNY",
+    );
+    const cost = formatPriceRangeWan(
+      offer.costMin,
+      offer.costMax,
+      offer.currency || "CNY",
+    );
 
     return (
       <>
@@ -113,10 +120,10 @@ export function SupplyEditForm({
             value={offer.paymentMethods?.join("、") || null}
           />
           <DetailViewRow label="币种" value={offer.currency} />
-          <DetailViewRow label="成本" value={cost} />
-          <DetailViewRow label="原单价" value={quote} />
+          <DetailViewRow label="成本（万）" value={cost} />
+          <DetailViewRow label="原单价（万）" value={quote} />
           <DetailViewRow
-            label="线下收款"
+            label="可代收"
             value={offer.offlineCollect ? "是" : "否"}
           />
           <DetailViewRow label="模版备注" value={offer.templateNote} />
@@ -161,8 +168,10 @@ export function SupplyEditForm({
           moq: offer.moq,
           paymentMethods: offer.paymentMethods,
           currency: offer.currency,
-          cost: offer.cost,
-          quote: offer.quote,
+          costMin: offer.costMin,
+          costMax: offer.costMax,
+          quoteMin: offer.quoteMin,
+          quoteMax: offer.quoteMax,
           offlineCollect: offer.offlineCollect,
           templateNote: offer.templateNote,
         }}

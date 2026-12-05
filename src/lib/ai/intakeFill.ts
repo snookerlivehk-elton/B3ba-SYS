@@ -20,8 +20,10 @@ export type IntakeFillSuggestion = {
   currency?: string | null;
   quantityAvailable?: number | null;
   moq?: number | null;
-  cost?: number | null;
-  quote?: number | null;
+  costMin?: number | null;
+  costMax?: number | null;
+  quoteMin?: number | null;
+  quoteMax?: number | null;
   offlineCollect?: boolean | null;
   templateNote?: string | null;
 };
@@ -122,15 +124,21 @@ export function mapIntakeWithLexicon(
     /(?:数量|數量|qty|数量可用|可售)\s*[:：]?\s*(\d+(?:\.\d+)?)/i,
   );
   const moqMatch = text.match(/MOQ\s*[:：]?\s*(\d+(?:\.\d+)?)/i);
+  const quoteRangeMatch = text.match(
+    /(?:原单价|原單價|报价|報價|单价|單價|quote)\s*[:：]?\s*(\d+(?:\.\d+)?)\s*[-–~～至到]+\s*(\d+(?:\.\d+)?)/i,
+  );
   const quoteMatch = text.match(
     /(?:原单价|原單價|报价|報價|单价|單價|quote)\s*[:：]?\s*(\d+(?:\.\d+)?)/i,
+  );
+  const costRangeMatch = text.match(
+    /(?:成本|cost)\s*[:：]?\s*(\d+(?:\.\d+)?)\s*[-–~～至到]+\s*(\d+(?:\.\d+)?)/i,
   );
   const costMatch = text.match(/(?:成本|cost)\s*[:：]?\s*(\d+(?:\.\d+)?)/i);
 
   const offlineCollect =
-    /线下收款|線下收款|offline\s*collect/i.test(text)
+    /可代收|线下收款|線下收款|offline\s*collect/i.test(text)
       ? true
-      : /线上收款|線上收款/i.test(text)
+      : /不可代收|线上收款|線上收款/i.test(text)
         ? false
         : null;
 
@@ -144,8 +152,18 @@ export function mapIntakeWithLexicon(
     currency,
     quantityAvailable: qtyMatch ? Number(qtyMatch[1]) : null,
     moq: moqMatch ? Number(moqMatch[1]) : null,
-    quote: quoteMatch ? Number(quoteMatch[1]) : null,
-    cost: costMatch ? Number(costMatch[1]) : null,
+    quoteMin: quoteRangeMatch
+      ? Number(quoteRangeMatch[1])
+      : quoteMatch
+        ? Number(quoteMatch[1])
+        : null,
+    quoteMax: quoteRangeMatch ? Number(quoteRangeMatch[2]) : null,
+    costMin: costRangeMatch
+      ? Number(costRangeMatch[1])
+      : costMatch
+        ? Number(costMatch[1])
+        : null,
+    costMax: costRangeMatch ? Number(costRangeMatch[2]) : null,
     offlineCollect,
     templateNote: null,
   };
@@ -196,8 +214,10 @@ function normalizeSuggestion(raw: Record<string, unknown>): IntakeFillSuggestion
     currency: asStr(raw.currency),
     quantityAvailable: asNum(raw.quantityAvailable),
     moq: asNum(raw.moq),
-    cost: asNum(raw.cost),
-    quote: asNum(raw.quote),
+    costMin: asNum(raw.costMin ?? raw.cost),
+    costMax: asNum(raw.costMax),
+    quoteMin: asNum(raw.quoteMin ?? raw.quote),
+    quoteMax: asNum(raw.quoteMax),
     offlineCollect:
       typeof offline === "boolean"
         ? offline
@@ -266,8 +286,10 @@ export async function fillIntakeFromText(args: {
       currency: "CNY",
       quantityAvailable: 0,
       moq: 0,
-      cost: 0,
-      quote: 0,
+      costMin: 0,
+      costMax: 0,
+      quoteMin: 0,
+      quoteMax: 0,
       offlineCollect: false,
       templateNote: "",
     }),

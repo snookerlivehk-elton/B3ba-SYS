@@ -1,5 +1,6 @@
 import type { PackageTag } from "@prisma/client";
 import { packageTagLabel } from "./packageTag";
+import { formatPriceRangeWan } from "./supplyFields";
 
 export type AutoTitleInput = {
   packageTag?: PackageTag | null;
@@ -7,6 +8,9 @@ export type AutoTitleInput = {
   model?: string | null;
   nicLabel?: string | null;
   tradeLocations?: string[] | null;
+  quoteMin?: number | null;
+  quoteMax?: number | null;
+  /** @deprecated prefer quoteMin／quoteMax */
   quote?: number | null;
   currency?: string | null;
 };
@@ -15,7 +19,7 @@ function clean(value: string | null | undefined): string {
   return (value ?? "").trim();
 }
 
-/** Title: package tag first · brand&model&nic · locations · quote */
+/** Title: package tag first · brand&model&nic · locations · quote（万） */
 export function buildAutoTitle(input: AutoTitleInput): string {
   const parts: string[] = [];
 
@@ -32,10 +36,10 @@ export function buildAutoTitle(input: AutoTitleInput): string {
     .filter(Boolean);
   if (locs.length > 0) parts.push(locs.join("/"));
 
-  if (input.quote != null && Number.isFinite(input.quote)) {
-    const cur = clean(input.currency) || "CNY";
-    parts.push(`${input.quote} ${cur}`);
-  }
+  const quoteMin = input.quoteMin ?? input.quote ?? null;
+  const quoteMax = input.quoteMax ?? null;
+  const quotePart = formatPriceRangeWan(quoteMin, quoteMax, input.currency);
+  if (quotePart) parts.push(quotePart);
 
   return parts.join(" · ");
 }

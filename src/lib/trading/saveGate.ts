@@ -18,8 +18,10 @@ export type SaveGateInput = {
   nicLabel?: string | null;
   paymentMethods?: string[] | null;
   currency?: string | null;
-  cost?: number | null;
-  quote?: number | null;
+  costMin?: number | null;
+  costMax?: number | null;
+  quoteMin?: number | null;
+  quoteMax?: number | null;
   offlineCollect?: boolean | null;
   templateNote?: string | null;
 };
@@ -79,8 +81,12 @@ export function evaluateSaveGate(input: SaveGateInput): SaveGateResult {
   if (!hasText(input.nicLabel)) missingFields.push("nicLabel");
   if (!hasItems(input.paymentMethods)) missingFields.push("paymentMethods");
   if (!hasText(input.currency)) missingFields.push("currency");
-  if (!positiveNumber(input.cost)) missingFields.push("cost");
-  if (!positiveNumber(input.quote)) missingFields.push("quote");
+  if (!positiveNumber(input.costMin) && !positiveNumber(input.costMax)) {
+    missingFields.push("costMin");
+  }
+  if (!positiveNumber(input.quoteMin) && !positiveNumber(input.quoteMax)) {
+    missingFields.push("quoteMin");
+  }
   if (input.offlineCollect == null) missingFields.push("offlineCollect");
   if (!hasText(input.templateNote)) missingFields.push("templateNote");
 

@@ -22,8 +22,10 @@ describe("evaluateSaveGate §5.2b (field overhaul)", () => {
       nicLabel: "3T",
       paymentMethods: ["TT"],
       currency: "CNY",
-      cost: 100000,
-      quote: 120000,
+      costMin: 16,
+      costMax: 17,
+      quoteMin: 18,
+      quoteMax: 19,
       offlineCollect: false,
       templateNote: "可验",
     });
@@ -43,7 +45,7 @@ describe("evaluateSaveGate §5.2b (field overhaul)", () => {
     expect(result.canSave).toBe(true);
     expect(result.hardFailures).toEqual([]);
     expect(result.isIncomplete).toBe(true);
-    expect(result.missingFields).toContain("quote");
+    expect(result.missingFields).toContain("quoteMin");
     expect(result.missingFields).toContain("paymentMethods");
   });
 
@@ -59,8 +61,33 @@ describe("evaluateSaveGate §5.2b (field overhaul)", () => {
     expect(result.canSave).toBe(true);
     expect(result.isIncomplete).toBe(true);
     expect(result.missingFields).toEqual(
-      expect.arrayContaining(["nicLabel", "paymentMethods", "cost", "quote"]),
+      expect.arrayContaining([
+        "nicLabel",
+        "paymentMethods",
+        "costMin",
+        "quoteMin",
+      ]),
     );
+  });
+
+  it("treats either end of cost／quote range as satisfying soft check", () => {
+    const result = evaluateSaveGate({
+      packageTag: "SPOT",
+      brand: "Dell",
+      quantityAvailable: 1,
+      tradeLocations: ["国内"],
+      nicLabel: "3T",
+      paymentMethods: ["TT"],
+      currency: "CNY",
+      costMax: 17,
+      quoteMin: 18,
+      offlineCollect: false,
+      templateNote: "ok",
+    });
+    expect(result.canSave).toBe(true);
+    expect(result.missingFields).not.toContain("costMin");
+    expect(result.missingFields).not.toContain("quoteMin");
+    expect(result.isIncomplete).toBe(false);
   });
 
   it("exports incomplete badge + creator reminder copy", () => {

@@ -11,7 +11,7 @@ describe("mapIntakeWithLexicon", () => {
 
   it("maps package tag brand model nic locations from text", () => {
     const s = mapIntakeWithLexicon(
-      "现货 NVIDIA H100-80G 内存 3T 深圳 TT 报价：180000 CNY MOQ：2",
+      "现货 NVIDIA H100-80G 内存 3T 深圳 TT 报价：18 CNY MOQ：2",
       lexicon,
     );
     expect(s.packageTag).toBe("SPOT");
@@ -20,7 +20,7 @@ describe("mapIntakeWithLexicon", () => {
     expect(s.nicLabel).toBe("3T");
     expect(s.tradeLocations).toContain("国内");
     expect(s.paymentMethods).toContain("TT");
-    expect(s.quote).toBe(180000);
+    expect(s.quoteMin).toBe(18);
     expect(s.moq).toBe(2);
     expect(s.currency).toBe("CNY");
   });

@@ -20,8 +20,10 @@ export const SUPPLY_EDITABLE_FIELDS = [
   "moq",
   "paymentMethods",
   "currency",
-  "cost",
-  "quote",
+  "costMin",
+  "costMax",
+  "quoteMin",
+  "quoteMax",
   "offlineCollect",
   "templateNote",
 ] as const;
@@ -41,8 +43,10 @@ export type SupplyEditableValues = {
   moq: number | null;
   paymentMethods: string[];
   currency: string;
-  cost: number | null;
-  quote: number | null;
+  costMin: number | null;
+  costMax: number | null;
+  quoteMin: number | null;
+  quoteMax: number | null;
   offlineCollect: boolean;
   templateNote: string | null;
 };
@@ -60,11 +64,32 @@ export const SUPPLY_FIELD_LABELS: Record<SupplyEditableField, string> = {
   moq: "MOQ",
   paymentMethods: "付款方式",
   currency: "币种",
-  cost: "成本",
-  quote: "原单价",
-  offlineCollect: "线下收款",
+  costMin: "成本最低价（万）",
+  costMax: "成本最高价（万）",
+  quoteMin: "原单价最低价（万）",
+  quoteMax: "原单价最高价（万）",
+  offlineCollect: "可代收",
   templateNote: "模版备注",
 };
+
+/** Format a min–max price pair in 万 for display / titles. */
+export function formatPriceRangeWan(
+  min: number | null | undefined,
+  max: number | null | undefined,
+  currency?: string | null,
+): string | null {
+  if (min == null && max == null) return null;
+  let range: string;
+  if (min != null && max != null) {
+    range = min === max ? `${min} 万` : `${min} – ${max} 万`;
+  } else if (min != null) {
+    range = `${min} 万起`;
+  } else {
+    range = `至 ${max} 万`;
+  }
+  const cur = currency?.trim();
+  return cur ? `${range} ${cur}` : range;
+}
 
 export function parseSupplyStatus(value: unknown): SupplyStatus | null {
   if (
@@ -197,8 +222,10 @@ export function supplyValuesFromForm(input: {
   moq?: string | number | null;
   paymentMethods?: string[] | null;
   currency?: string | null;
-  cost?: string | number | null;
-  quote?: string | number | null;
+  costMin?: string | number | null;
+  costMax?: string | number | null;
+  quoteMin?: string | number | null;
+  quoteMax?: string | number | null;
   offlineCollect?: unknown;
   templateNote?: string | null;
 }): SupplyEditableValues {
@@ -217,8 +244,10 @@ export function supplyValuesFromForm(input: {
       (input.paymentMethods ?? []).map((v) => v.trim()).filter(Boolean),
     ),
     currency: normalizeOptionalText(input.currency) ?? "CNY",
-    cost: parseOptionalFloat(input.cost),
-    quote: parseOptionalFloat(input.quote),
+    costMin: parseOptionalFloat(input.costMin),
+    costMax: parseOptionalFloat(input.costMax),
+    quoteMin: parseOptionalFloat(input.quoteMin),
+    quoteMax: parseOptionalFloat(input.quoteMax),
     offlineCollect: parseOfflineCollect(input.offlineCollect),
     templateNote: normalizeOptionalText(input.templateNote),
   };
@@ -241,8 +270,10 @@ export function supplyValuesFromFormData(
     moq: String(formData.get("moq") || ""),
     paymentMethods: parseMultiSelectForm(formData, "paymentMethods"),
     currency: String(formData.get("currency") || ""),
-    cost: String(formData.get("cost") || ""),
-    quote: String(formData.get("quote") || ""),
+    costMin: String(formData.get("costMin") || formData.get("cost") || ""),
+    costMax: String(formData.get("costMax") || ""),
+    quoteMin: String(formData.get("quoteMin") || formData.get("quote") || ""),
+    quoteMax: String(formData.get("quoteMax") || ""),
     offlineCollect: formData.get("offlineCollect"),
     templateNote: String(formData.get("templateNote") || ""),
   });
@@ -259,7 +290,7 @@ export function primaryPackageFromOffer(values: SupplyEditableValues): {
   return {
     label: packageTagLabel(values.packageTag) || "套餐",
     moq: values.moq,
-    unitPriceAmount: values.quote,
+    unitPriceAmount: values.quoteMin ?? values.quoteMax,
     currency: values.currency || "CNY",
     paymentMethod: values.paymentMethods[0] ?? null,
   };
@@ -268,7 +299,8 @@ export function primaryPackageFromOffer(values: SupplyEditableValues): {
 export function packageHasOfferPricing(values: SupplyEditableValues): boolean {
   return (
     values.moq != null ||
-    values.quote != null ||
+    values.quoteMin != null ||
+    values.quoteMax != null ||
     values.paymentMethods.length > 0 ||
     Boolean(values.packageTag)
   );
@@ -286,7 +318,9 @@ export function packageValuesFromForm(formData: FormData): SupplyPackageFormValu
   return {
     moq: parseOptionalFloat(formData.get("moq") ?? formData.get("packageMoq")),
     unitPriceAmount: parseOptionalFloat(
-      formData.get("quote") ?? formData.get("packageUnitPrice"),
+      formData.get("quoteMin") ??
+        formData.get("quote") ??
+        formData.get("packageUnitPrice"),
     ),
     currency:
       normalizeOptionalText(

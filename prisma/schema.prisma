@@ -293,11 +293,15 @@ model SupplyOffer {
   moq                   Float?
   paymentMethods        String[]     @default([])
   currency              String       @default("CNY")
-  /// 成本
-  cost                  Float?
-  /// 原單價（quote）
-  quote                 Float?
-  /// 是否線下收款
+  /// 成本最低价
+  costMin               Float?
+  /// 成本最高价
+  costMax               Float?
+  /// 原單價（quote）最低价
+  quoteMin              Float?
+  /// 原單價（quote）最高价
+  quoteMax              Float?
+  /// 是否可代收（原「线下收款」）
   offlineCollect        Boolean      @default(false)
   originRegion          String?
   originCity            String?

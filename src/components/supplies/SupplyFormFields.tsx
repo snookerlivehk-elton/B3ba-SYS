@@ -28,8 +28,10 @@ export type SupplyFormDefaults = {
   moq?: number | null;
   paymentMethods?: string[];
   currency?: string | null;
-  cost?: number | null;
-  quote?: number | null;
+  costMin?: number | null;
+  costMax?: number | null;
+  quoteMin?: number | null;
+  quoteMax?: number | null;
   offlineCollect?: boolean | null;
   templateNote?: string | null;
 };
@@ -199,36 +201,74 @@ export function SupplyFormFields({
         </select>
       </label>
 
-      <label className="field">
-        <span className="field__label">成本</span>
-        <input
-          name="cost"
-          type="number"
-          step="any"
-          min="0"
-          inputMode="decimal"
-          readOnly={readOnly}
-          defaultValue={defaults?.cost ?? ""}
-          className="field__control"
-        />
-      </label>
+      <div className="field">
+        <span className="field__label">成本（万）</span>
+        <div className="supply-field-row supply-field-row--range">
+          <input
+            name="costMin"
+            type="number"
+            step="any"
+            min="0"
+            inputMode="decimal"
+            readOnly={readOnly}
+            defaultValue={defaults?.costMin ?? ""}
+            placeholder="最低"
+            className="field__control"
+            aria-label="成本最低价（万）"
+          />
+          <span className="supply-range-sep" aria-hidden>
+            –
+          </span>
+          <input
+            name="costMax"
+            type="number"
+            step="any"
+            min="0"
+            inputMode="decimal"
+            readOnly={readOnly}
+            defaultValue={defaults?.costMax ?? ""}
+            placeholder="最高"
+            className="field__control"
+            aria-label="成本最高价（万）"
+          />
+        </div>
+      </div>
 
-      <label className="field">
-        <span className="field__label">原单价（quote）</span>
-        <input
-          name="quote"
-          type="number"
-          step="any"
-          min="0"
-          inputMode="decimal"
-          readOnly={readOnly}
-          defaultValue={defaults?.quote ?? ""}
-          className="field__control"
-        />
-      </label>
+      <div className="field">
+        <span className="field__label">原单价（quote）（万）</span>
+        <div className="supply-field-row supply-field-row--range">
+          <input
+            name="quoteMin"
+            type="number"
+            step="any"
+            min="0"
+            inputMode="decimal"
+            readOnly={readOnly}
+            defaultValue={defaults?.quoteMin ?? ""}
+            placeholder="最低"
+            className="field__control"
+            aria-label="原单价最低价（万）"
+          />
+          <span className="supply-range-sep" aria-hidden>
+            –
+          </span>
+          <input
+            name="quoteMax"
+            type="number"
+            step="any"
+            min="0"
+            inputMode="decimal"
+            readOnly={readOnly}
+            defaultValue={defaults?.quoteMax ?? ""}
+            placeholder="最高"
+            className="field__control"
+            aria-label="原单价最高价（万）"
+          />
+        </div>
+      </div>
 
       <fieldset className="supply-fieldset">
-        <legend className="supply-fieldset__legend">线下收款</legend>
+        <legend className="supply-fieldset__legend">可代收</legend>
         <div className="chip-check-grid">
           <label className="chip-check">
             <input

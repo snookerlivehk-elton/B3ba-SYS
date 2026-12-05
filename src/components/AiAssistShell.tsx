@@ -27,8 +27,18 @@ function applySuggestion(suggestion: IntakeFillSuggestion) {
     setInputValue("quantityAvailable", String(suggestion.quantityAvailable));
   }
   if (suggestion.moq != null) setInputValue("moq", String(suggestion.moq));
-  if (suggestion.cost != null) setInputValue("cost", String(suggestion.cost));
-  if (suggestion.quote != null) setInputValue("quote", String(suggestion.quote));
+  if (suggestion.costMin != null) {
+    setInputValue("costMin", String(suggestion.costMin));
+  }
+  if (suggestion.costMax != null) {
+    setInputValue("costMax", String(suggestion.costMax));
+  }
+  if (suggestion.quoteMin != null) {
+    setInputValue("quoteMin", String(suggestion.quoteMin));
+  }
+  if (suggestion.quoteMax != null) {
+    setInputValue("quoteMax", String(suggestion.quoteMax));
+  }
   if (suggestion.templateNote != null) {
     setInputValue("templateNote", suggestion.templateNote);
   }
