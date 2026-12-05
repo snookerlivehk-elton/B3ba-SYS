@@ -2,7 +2,11 @@ import { LocalObjectStorage } from "./local";
 import type { ObjectStorage } from "./types";
 
 export type { ObjectStorage, UploadInput, UploadResult, SignedUrlOptions } from "./types";
-export { buildStorageKey, LocalObjectStorage } from "./local";
+export {
+  buildDocGenStorageKey,
+  buildStorageKey,
+  LocalObjectStorage,
+} from "./local";
 
 let cached: ObjectStorage | null = null;
 

@@ -3,13 +3,14 @@ import type { TradingContext } from "@/lib/auth/types";
 import { logoutAction } from "@/app/actions/auth";
 import { roleLabel } from "@/lib/trading/permissions";
 
-/** Primary IA (2026-12-05): 货源／客源／联络人／搜索／待办／设定. Matching is not primary nav. */
+/** Primary IA (2026-12-05): 货源／客源／联络人／搜索／待办／文件生成／设定. Matching is not primary nav. */
 const links = [
   { href: "/supplies", label: "货源" },
   { href: "/customers", label: "客源" },
   { href: "/parties", label: "联络人" },
   { href: "/search", label: "搜索" },
   { href: "/todos", label: "待办" },
+  { href: "/documents", label: "文件生成" },
 ] as const;
 
 export function AppNav({ ctx }: { ctx: TradingContext }) {
