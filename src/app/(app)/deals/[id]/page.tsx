@@ -101,6 +101,14 @@ export default async function DealDetailPage({
         ) : null}
       </div>
 
+      <section className="party-section deal-status-block">
+        <DealStatusForm
+          dealId={deal.id}
+          status={deal.status}
+          canEdit={canEdit}
+        />
+      </section>
+
       <section className="party-section">
         <h2 className="party-section__title">本条客源线</h2>
         <ul className="deal-link-list">
@@ -159,14 +167,6 @@ export default async function DealDetailPage({
       <section className="party-section">
         <h2 className="party-section__title">洽谈时间轴</h2>
         <DealTimeline entries={deal.updateLogs} />
-      </section>
-
-      <section className="party-section deal-status-footer">
-        <DealStatusForm
-          dealId={deal.id}
-          status={deal.status}
-          canEdit={canEdit}
-        />
       </section>
     </ShellPage>
   );
