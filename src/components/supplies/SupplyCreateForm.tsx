@@ -5,19 +5,32 @@ import {
   createSupplyAction,
   type SupplyActionState,
 } from "@/app/actions/supply";
+import type { FieldLexicon } from "@/lib/trading/fieldLexicon";
 import { SupplyAiAssistShell } from "./SupplyAiAssistShell";
 import { SupplyFormFields } from "./SupplyFormFields";
 import type { PartyOption } from "./PartyKeywordSelect";
 
 const initial: SupplyActionState = {};
 
-export function SupplyCreateForm({ parties }: { parties: PartyOption[] }) {
+export function SupplyCreateForm({
+  parties,
+  lexicon,
+  currencies,
+}: {
+  parties: PartyOption[];
+  lexicon: FieldLexicon;
+  currencies: string[];
+}) {
   const [state, formAction, pending] = useActionState(createSupplyAction, initial);
 
   return (
     <form action={formAction}>
       <SupplyAiAssistShell />
-      <SupplyFormFields parties={parties} />
+      <SupplyFormFields
+        parties={parties}
+        lexicon={lexicon}
+        currencies={currencies}
+      />
       {state.error ? <p className="form-msg--error">{state.error}</p> : null}
       {state.gateMessages && state.gateMessages.length > 0 ? (
         <ul className="supply-gate-list">
@@ -27,7 +40,7 @@ export function SupplyCreateForm({ parties }: { parties: PartyOption[] }) {
         </ul>
       ) : null}
       <p className="muted" style={{ marginBottom: "0.75rem", fontSize: "0.85rem" }}>
-        Save Gate：G1–G3 硬挡；其余缺项可存并标「资料不完整」。
+        Save Gate：套餐标签／品牌或型号／数量或MOQ／交易地点硬挡；其余缺项可存并标「资料不完整」。
       </p>
       <div className="party-sticky-actions">
         <button type="submit" disabled={pending} className="btn-primary">

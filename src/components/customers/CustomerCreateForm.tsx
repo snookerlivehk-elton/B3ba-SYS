@@ -5,13 +5,22 @@ import {
   createCustomerAction,
   type CustomerActionState,
 } from "@/app/actions/customer";
+import type { FieldLexicon } from "@/lib/trading/fieldLexicon";
+import type { PartyOption } from "@/components/supplies/PartyKeywordSelect";
 import { CustomerAiAssistShell } from "./CustomerAiAssistShell";
 import { CustomerFormFields } from "./CustomerFormFields";
-import type { PartyOption } from "@/components/supplies/PartyKeywordSelect";
 
 const initial: CustomerActionState = {};
 
-export function CustomerCreateForm({ parties }: { parties: PartyOption[] }) {
+export function CustomerCreateForm({
+  parties,
+  lexicon,
+  currencies,
+}: {
+  parties: PartyOption[];
+  lexicon: FieldLexicon;
+  currencies: string[];
+}) {
   const [state, formAction, pending] = useActionState(
     createCustomerAction,
     initial,
@@ -20,7 +29,11 @@ export function CustomerCreateForm({ parties }: { parties: PartyOption[] }) {
   return (
     <form action={formAction}>
       <CustomerAiAssistShell />
-      <CustomerFormFields parties={parties} />
+      <CustomerFormFields
+        parties={parties}
+        lexicon={lexicon}
+        currencies={currencies}
+      />
       {state.error ? <p className="form-msg--error">{state.error}</p> : null}
       {state.gateMessages && state.gateMessages.length > 0 ? (
         <ul className="supply-gate-list">
@@ -30,7 +43,7 @@ export function CustomerCreateForm({ parties }: { parties: PartyOption[] }) {
         </ul>
       ) : null}
       <p className="muted" style={{ marginBottom: "0.75rem", fontSize: "0.85rem" }}>
-        Save Gate：C1 标题硬挡；其余缺项可存并标「资料不完整」（无 PDF §5.2b）。
+        硬挡：套餐标签 + 交易地点；品牌／型号／NIC 等缺项可存并标「资料不完整」。标题自动生成。
       </p>
       <div className="party-sticky-actions">
         <button type="submit" disabled={pending} className="btn-primary">

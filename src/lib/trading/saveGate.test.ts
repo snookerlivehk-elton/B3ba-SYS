@@ -5,24 +5,27 @@ import {
   INCOMPLETE_BADGE_LABEL,
 } from "./saveGate";
 
-describe("evaluateSaveGate §5.2b", () => {
-  it("blocks when G1–G3 all fail", () => {
+describe("evaluateSaveGate §5.2b (field overhaul)", () => {
+  it("blocks when G1–G4 all fail", () => {
     const result = evaluateSaveGate({});
     expect(result.canSave).toBe(false);
-    expect(result.hardFailures).toEqual(["G1", "G2", "G3"]);
-    expect(result.hardMessages.length).toBe(3);
+    expect(result.hardFailures).toEqual(["G1", "G2", "G3", "G4"]);
+    expect(result.hardMessages.length).toBe(4);
   });
 
-  it("passes hard gate with goodsForm + brand + quantityAvailable", () => {
+  it("passes hard gate with packageTag + brand + qty + locations", () => {
     const result = evaluateSaveGate({
-      goodsForm: "整机",
+      packageTag: "SPOT",
       brand: "NVIDIA",
       quantityAvailable: 4,
-      title: "H100 现货",
-      originRegion: "华南",
-      deliveryRegion: "香港",
-      goodsCondition: "全新",
-      packages: [{ moq: 1, unitPriceAmount: 100000, currency: "CNY" }],
+      tradeLocations: ["深圳"],
+      nicLabel: "T3",
+      paymentMethods: ["TT"],
+      currency: "CNY",
+      cost: 100000,
+      quote: 120000,
+      offlineCollect: false,
+      templateNote: "可验",
     });
     expect(result.canSave).toBe(true);
     expect(result.hardFailures).toEqual([]);
@@ -30,30 +33,33 @@ describe("evaluateSaveGate §5.2b", () => {
     expect(result.missingFields).toEqual([]);
   });
 
-  it("accepts G2 via model and G3 via package moq", () => {
+  it("accepts G2 via model and G3 via moq", () => {
     const result = evaluateSaveGate({
-      goodsForm: "板卡",
+      packageTag: "FORWARD",
       model: "H100-80G",
-      packages: [{ moq: 2 }],
+      moq: 2,
+      tradeLocations: ["香港"],
     });
     expect(result.canSave).toBe(true);
     expect(result.hardFailures).toEqual([]);
     expect(result.isIncomplete).toBe(true);
-    expect(result.missingFields).toContain("title");
-    expect(result.missingFields).toContain("unitPrice");
+    expect(result.missingFields).toContain("quote");
+    expect(result.missingFields).toContain("paymentMethods");
   });
 
   it("marks soft incompleteness while still allowing save", () => {
     const result = evaluateSaveGate({
-      goodsForm: "整机",
+      packageTag: "SPOT",
       brand: "Dell",
       model: "R760",
       quantityAvailable: 1,
+      tradeLocations: ["上海"],
+      offlineCollect: true,
     });
     expect(result.canSave).toBe(true);
     expect(result.isIncomplete).toBe(true);
     expect(result.missingFields).toEqual(
-      expect.arrayContaining(["title", "origin", "delivery", "goodsCondition", "packages"]),
+      expect.arrayContaining(["nicLabel", "paymentMethods", "cost", "quote"]),
     );
   });
 

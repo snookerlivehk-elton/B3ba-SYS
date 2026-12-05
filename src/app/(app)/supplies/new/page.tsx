@@ -5,6 +5,7 @@ import { SupplyCreateForm } from "@/components/supplies/SupplyCreateForm";
 import { prisma } from "@/lib/db";
 import { requireTradingContext } from "@/lib/auth/require";
 import { canEditRecords } from "@/lib/trading/permissions";
+import { loadFieldLexicon } from "@/lib/trading/loadFieldLexicon";
 
 export default async function NewSupplyPage() {
   const ctx = await requireTradingContext();
@@ -12,20 +13,33 @@ export default async function NewSupplyPage() {
     redirect("/supplies");
   }
 
-  const parties = await prisma.party.findMany({
-    orderBy: [{ name: "asc" }],
-    select: {
-      id: true,
-      name: true,
-      role: true,
-      contactName: true,
-    },
-  });
+  const [parties, lexicon, currencyRows] = await Promise.all([
+    prisma.party.findMany({
+      orderBy: [{ name: "asc" }],
+      select: {
+        id: true,
+        name: true,
+        role: true,
+        contactName: true,
+      },
+    }),
+    loadFieldLexicon(),
+    prisma.currencyDict.findMany({
+      where: { isActive: true },
+      orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
+      select: { code: true },
+    }),
+  ]);
+
+  const currencies =
+    currencyRows.length > 0
+      ? currencyRows.map((c) => c.code)
+      : ["CNY", "HKD", "USD", "USDT"];
 
   return (
     <ShellPage
       title="建立货源"
-      description="必选 Party；选状态与模版备注；Save Gate G1–G3 硬挡。AI 辅助为可选壳。"
+      description="必选 Party、套餐标签、交易地点；标题自动生成。Save Gate 硬挡缺项。"
     >
       <Link href="/supplies" className="party-back">
         ← 返回货源
@@ -36,7 +50,11 @@ export default async function NewSupplyPage() {
           <Link href="/parties/new">供货商·中介人</Link> 建立联络人。
         </p>
       ) : (
-        <SupplyCreateForm parties={parties} />
+        <SupplyCreateForm
+          parties={parties}
+          lexicon={lexicon}
+          currencies={currencies}
+        />
       )}
     </ShellPage>
   );

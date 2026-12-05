@@ -555,8 +555,40 @@ textarea.field__control {
 
 .supply-field-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr;
   gap: 0.65rem;
+}
+
+.chip-check-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.chip-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.75rem;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid #d8dde5;
+  border-radius: 10px;
+  background: #fff;
+  font-size: 0.95rem;
+  color: #1f2937;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.chip-check:has(input:checked) {
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+
+.chip-check input {
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: #2563eb;
 }
 
 .supply-fieldset {
@@ -1183,6 +1215,10 @@ textarea.field__control {
 }
 
 @media (min-width: 640px) {
+  .supply-field-row {
+    grid-template-columns: 1fr 1fr;
+  }
+
   .app-nav {
     flex-direction: row;
     align-items: center;

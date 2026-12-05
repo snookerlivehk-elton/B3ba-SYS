@@ -14,6 +14,7 @@ import {
   supplyDisplayLabel,
 } from "@/lib/trading/dealLabels";
 import { canEditRecords } from "@/lib/trading/permissions";
+import { loadFieldLexicon } from "@/lib/trading/loadFieldLexicon";
 import { CUSTOMER_STATUS_LABELS } from "@/lib/trading/statusLabels";
 
 const TIMELINE_PREVIEW = 5;
@@ -81,18 +82,35 @@ export default async function CustomerDetailPage({
 
   if (!lead) notFound();
 
-  const parties = await prisma.party.findMany({
-    orderBy: [{ name: "asc" }],
-    select: {
-      id: true,
-      name: true,
-      role: true,
-      contactName: true,
-    },
-  });
+  const [parties, lexicon, currencyRows] = await Promise.all([
+    prisma.party.findMany({
+      orderBy: [{ name: "asc" }],
+      select: {
+        id: true,
+        name: true,
+        role: true,
+        contactName: true,
+      },
+    }),
+    loadFieldLexicon(),
+    prisma.currencyDict.findMany({
+      where: { isActive: true },
+      orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
+      select: { code: true },
+    }),
+  ]);
+
+  const currencies =
+    currencyRows.length > 0
+      ? currencyRows.map((c) => c.code)
+      : ["CNY", "HKD", "USD", "USDT"];
 
   const creator = lead.createdBy.name?.trim() || lead.createdBy.email;
-  const headline = lead.title.trim() || lead.companyName || "客源详情";
+  const headline =
+    lead.title.trim() ||
+    [lead.brand, lead.model].filter(Boolean).join(" ") ||
+    lead.companyName ||
+    "客源详情";
   const timelineTotal = lead._count.timelineEntries;
 
   return (
@@ -119,6 +137,8 @@ export default async function CustomerDetailPage({
           party={lead.party}
           parties={parties}
           canEdit={canEdit}
+          lexicon={lexicon}
+          currencies={currencies}
         />
       </section>
 

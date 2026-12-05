@@ -18,6 +18,8 @@ function offerStub(
 ): SupplyOffer {
   return {
     title: null,
+    packageTag: null,
+    tradeLocations: [],
     listingCode: null,
     channelName: null,
     goodsForm: null,
@@ -35,6 +37,12 @@ function offerStub(
     qtyTotal: null,
     qtySold: null,
     quantityAvailable: null,
+    moq: null,
+    paymentMethods: [],
+    currency: "CNY",
+    cost: null,
+    quote: null,
+    offlineCollect: false,
     originRegion: null,
     originCity: null,
     deliveryRegion: null,
@@ -99,17 +107,19 @@ describe("supply update-log planners", () => {
       status: "CURRENT",
       createdByUserId: "u1",
       templateNote: "旧备注",
-      goodsForm: "整机",
+      packageTag: "SPOT",
       brand: "NVIDIA",
       quantityAvailable: 2,
+      tradeLocations: ["深圳"],
     });
     const after = supplyValuesFromForm({
       partyId: "p1",
       status: "HOT",
       templateNote: "新备注",
-      goodsForm: "整机",
+      packageTag: "SPOT",
       brand: "NVIDIA",
       quantityAvailable: 2,
+      tradeLocations: ["深圳"],
     });
     const changes = buildSupplyFieldChanges(before, after);
     expect(changes.map((c) => c.field).sort()).toEqual(["status", "templateNote"]);

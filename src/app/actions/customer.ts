@@ -10,9 +10,10 @@ import {
   canEditRecords,
 } from "@/lib/trading/permissions";
 import { evaluateCustomerSaveGate } from "@/lib/trading/customerSaveGate";
+import { buildAutoTitle } from "@/lib/trading/autoTitle";
 import {
   buildCustomerFieldChanges,
-  customerValuesFromForm,
+  customerValuesFromFormData,
   parseCustomerStatus,
 } from "@/lib/trading/customerFields";
 import { CUSTOMER_STATUS_LABELS } from "@/lib/trading/statusLabels";
@@ -61,20 +62,16 @@ export async function createCustomerAction(
   const status = parseCustomerStatus(formData.get("status"));
   if (!status) return formError("请选择状态：实客／一般／封存");
 
-  const values = customerValuesFromForm({
-    partyId: String(formData.get("partyId") || ""),
-    status,
-    title: String(formData.get("title") || ""),
-    companyName: String(formData.get("companyName") || ""),
-    contactName: String(formData.get("contactName") || ""),
-    contactPhone: String(formData.get("contactPhone") || ""),
-    contactEmail: String(formData.get("contactEmail") || ""),
-    quantityMin: String(formData.get("quantityMin") || ""),
-    quantityMax: String(formData.get("quantityMax") || ""),
-    targetPrice: String(formData.get("targetPrice") || ""),
-    currency: String(formData.get("currency") || ""),
-    templateNote: String(formData.get("templateNote") || ""),
-  });
+  const values = customerValuesFromFormData(formData, status);
+  values.title =
+    buildAutoTitle({
+      packageTag: values.packageTag,
+      brand: values.brand,
+      model: values.model,
+      nicLabel: values.nicLabel,
+      tradeLocations: values.tradeLocations,
+      currency: values.currency,
+    }) || "客源";
 
   if (!values.partyId) return formError("请选择 Party（供货商／中介人）");
 
@@ -82,14 +79,15 @@ export async function createCustomerAction(
   if (!party) return formError("找不到所选 Party");
 
   const gate = evaluateCustomerSaveGate({
+    packageTag: values.packageTag,
+    tradeLocations: values.tradeLocations,
+    brand: values.brand,
+    model: values.model,
+    nicLabel: values.nicLabel,
+    paymentMethods: values.paymentMethods,
+    currency: values.currency,
+    templateNote: values.templateNote,
     title: values.title,
-    companyName: values.companyName,
-    contactName: values.contactName,
-    contactPhone: values.contactPhone,
-    contactEmail: values.contactEmail,
-    quantityMin: values.quantityMin,
-    quantityMax: values.quantityMax,
-    targetPrice: values.targetPrice,
   });
 
   if (!gate.canSave) {
@@ -107,14 +105,13 @@ export async function createCustomerAction(
         partyId: values.partyId,
         createdByUserId: ctx.userId,
         status: values.status,
+        packageTag: values.packageTag,
         title: values.title,
-        companyName: values.companyName,
-        contactName: values.contactName,
-        contactPhone: values.contactPhone,
-        contactEmail: values.contactEmail,
-        quantityMin: values.quantityMin,
-        quantityMax: values.quantityMax,
-        targetPrice: values.targetPrice,
+        tradeLocations: values.tradeLocations,
+        brand: values.brand,
+        model: values.model,
+        nicLabel: values.nicLabel,
+        paymentMethods: values.paymentMethods,
         currency: values.currency || "CNY",
         templateNote: values.templateNote,
         isIncomplete: gate.isIncomplete,
@@ -160,20 +157,16 @@ export async function updateCustomerAction(
   const status = parseCustomerStatus(formData.get("status"));
   if (!status) return formError("请选择状态：实客／一般／封存");
 
-  const values = customerValuesFromForm({
-    partyId: String(formData.get("partyId") || ""),
-    status,
-    title: String(formData.get("title") || ""),
-    companyName: String(formData.get("companyName") || ""),
-    contactName: String(formData.get("contactName") || ""),
-    contactPhone: String(formData.get("contactPhone") || ""),
-    contactEmail: String(formData.get("contactEmail") || ""),
-    quantityMin: String(formData.get("quantityMin") || ""),
-    quantityMax: String(formData.get("quantityMax") || ""),
-    targetPrice: String(formData.get("targetPrice") || ""),
-    currency: String(formData.get("currency") || ""),
-    templateNote: String(formData.get("templateNote") || ""),
-  });
+  const values = customerValuesFromFormData(formData, status);
+  values.title =
+    buildAutoTitle({
+      packageTag: values.packageTag,
+      brand: values.brand,
+      model: values.model,
+      nicLabel: values.nicLabel,
+      tradeLocations: values.tradeLocations,
+      currency: values.currency,
+    }) || "客源";
 
   if (!values.partyId) return formError("请选择 Party（供货商／中介人）");
 
@@ -186,14 +179,15 @@ export async function updateCustomerAction(
   if (!party) return formError("找不到所选 Party");
 
   const gate = evaluateCustomerSaveGate({
+    packageTag: values.packageTag,
+    tradeLocations: values.tradeLocations,
+    brand: values.brand,
+    model: values.model,
+    nicLabel: values.nicLabel,
+    paymentMethods: values.paymentMethods,
+    currency: values.currency,
+    templateNote: values.templateNote,
     title: values.title,
-    companyName: values.companyName,
-    contactName: values.contactName,
-    contactPhone: values.contactPhone,
-    contactEmail: values.contactEmail,
-    quantityMin: values.quantityMin,
-    quantityMax: values.quantityMax,
-    targetPrice: values.targetPrice,
   });
 
   if (!gate.canSave) {
@@ -234,14 +228,13 @@ export async function updateCustomerAction(
       data: {
         partyId: values.partyId,
         status: values.status,
+        packageTag: values.packageTag,
         title: values.title,
-        companyName: values.companyName,
-        contactName: values.contactName,
-        contactPhone: values.contactPhone,
-        contactEmail: values.contactEmail,
-        quantityMin: values.quantityMin,
-        quantityMax: values.quantityMax,
-        targetPrice: values.targetPrice,
+        tradeLocations: values.tradeLocations,
+        brand: values.brand,
+        model: values.model,
+        nicLabel: values.nicLabel,
+        paymentMethods: values.paymentMethods,
         currency: values.currency || "CNY",
         templateNote: values.templateNote,
         isIncomplete: gate.isIncomplete,

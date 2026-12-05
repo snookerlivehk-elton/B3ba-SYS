@@ -10,13 +10,13 @@ import {
   canEditRecords,
 } from "@/lib/trading/permissions";
 import { evaluateSaveGate } from "@/lib/trading/saveGate";
+import { buildAutoTitle } from "@/lib/trading/autoTitle";
 import {
   buildSupplyFieldChanges,
-  buildSupplyPackageChanges,
-  packageHasData,
-  packageValuesFromForm,
+  packageHasOfferPricing,
   parseSupplyStatus,
-  supplyValuesFromForm,
+  primaryPackageFromOffer,
+  supplyValuesFromFormData,
 } from "@/lib/trading/supplyFields";
 import { SUPPLY_STATUS_LABELS } from "@/lib/trading/statusLabels";
 import { appendUpdateLog } from "@/lib/trading/appendUpdateLog";
@@ -29,7 +29,6 @@ import {
   planSupplyCreatedLog,
   planSupplyFieldChangeLogs,
   planSupplyNoteLog,
-  planSupplyPackageChangeLogs,
 } from "@/lib/trading/updateLog";
 
 export type SupplyActionState = {
@@ -65,20 +64,15 @@ export async function createSupplyAction(
   const status = parseSupplyStatus(formData.get("status"));
   if (!status) return formError("请选择状态：在售／热门／已售／封存");
 
-  const values = supplyValuesFromForm({
-    partyId: String(formData.get("partyId") || ""),
-    status,
-    title: String(formData.get("title") || ""),
-    goodsForm: String(formData.get("goodsForm") || ""),
-    brand: String(formData.get("brand") || ""),
-    model: String(formData.get("model") || ""),
-    quantityAvailable: String(formData.get("quantityAvailable") || ""),
-    originRegion: String(formData.get("originRegion") || ""),
-    originCity: String(formData.get("originCity") || ""),
-    deliveryRegion: String(formData.get("deliveryRegion") || ""),
-    deliveryCity: String(formData.get("deliveryCity") || ""),
-    goodsCondition: String(formData.get("goodsCondition") || ""),
-    templateNote: String(formData.get("templateNote") || ""),
+  const values = supplyValuesFromFormData(formData, status);
+  values.title = buildAutoTitle({
+    packageTag: values.packageTag,
+    brand: values.brand,
+    model: values.model,
+    nicLabel: values.nicLabel,
+    tradeLocations: values.tradeLocations,
+    quote: values.quote,
+    currency: values.currency,
   });
 
   if (!values.partyId) return formError("请选择 Party（供货商／中介人）");
@@ -86,21 +80,20 @@ export async function createSupplyAction(
   const party = await prisma.party.findUnique({ where: { id: values.partyId } });
   if (!party) return formError("找不到所选 Party");
 
-  const pkg = packageValuesFromForm(formData);
-  const packages = packageHasData(pkg) ? [pkg] : [];
-
   const gate = evaluateSaveGate({
-    goodsForm: values.goodsForm,
+    packageTag: values.packageTag,
     brand: values.brand,
     model: values.model,
     quantityAvailable: values.quantityAvailable,
-    title: values.title,
-    originRegion: values.originRegion,
-    originCity: values.originCity,
-    deliveryRegion: values.deliveryRegion,
-    deliveryCity: values.deliveryCity,
-    goodsCondition: values.goodsCondition,
-    packages,
+    moq: values.moq,
+    tradeLocations: values.tradeLocations,
+    nicLabel: values.nicLabel,
+    paymentMethods: values.paymentMethods,
+    currency: values.currency,
+    cost: values.cost,
+    quote: values.quote,
+    offlineCollect: values.offlineCollect,
+    templateNote: values.templateNote,
   });
 
   if (!gate.canSave) {
@@ -111,6 +104,8 @@ export async function createSupplyAction(
   }
 
   const actor = actorDisplayName(ctx);
+  const pkg = primaryPackageFromOffer(values);
+  const createPackage = packageHasOfferPricing(values);
 
   const offer = await prisma.$transaction(async (tx) => {
     const created = await tx.supplyOffer.create({
@@ -118,31 +113,36 @@ export async function createSupplyAction(
         partyId: values.partyId,
         createdByUserId: ctx.userId,
         status: values.status,
+        packageTag: values.packageTag,
         title: values.title,
-        goodsForm: values.goodsForm,
+        tradeLocations: values.tradeLocations,
         brand: values.brand,
         model: values.model,
+        nicLabel: values.nicLabel,
         quantityAvailable: values.quantityAvailable,
-        originRegion: values.originRegion,
-        originCity: values.originCity,
-        deliveryRegion: values.deliveryRegion,
-        deliveryCity: values.deliveryCity,
-        goodsCondition: values.goodsCondition,
+        moq: values.moq,
+        paymentMethods: values.paymentMethods,
+        currency: values.currency,
+        cost: values.cost,
+        quote: values.quote,
+        offlineCollect: values.offlineCollect,
         templateNote: values.templateNote,
+        spotOrForward: values.packageTag ?? undefined,
         isIncomplete: gate.isIncomplete,
         missingFields: gate.missingFields,
-        packages:
-          packages.length > 0
-            ? {
-                create: packages.map((p, i) => ({
-                  label: p.label,
-                  moq: p.moq,
-                  unitPriceAmount: p.unitPriceAmount,
-                  currency: p.currency || "CNY",
-                  sortOrder: i,
-                })),
-              }
-            : undefined,
+        packages: createPackage
+          ? {
+              create: {
+                label: pkg.label,
+                moq: pkg.moq,
+                unitPriceAmount: pkg.unitPriceAmount,
+                unitPriceQuote: pkg.unitPriceAmount,
+                currency: pkg.currency,
+                paymentMethod: pkg.paymentMethod,
+                sortOrder: 0,
+              },
+            }
+          : undefined,
       },
     });
 
@@ -184,74 +184,42 @@ export async function updateSupplyAction(
   const status = parseSupplyStatus(formData.get("status"));
   if (!status) return formError("请选择状态：在售／热门／已售／封存");
 
-  const values = supplyValuesFromForm({
-    partyId: String(formData.get("partyId") || ""),
-    status,
-    title: String(formData.get("title") || ""),
-    goodsForm: String(formData.get("goodsForm") || ""),
-    brand: String(formData.get("brand") || ""),
-    model: String(formData.get("model") || ""),
-    quantityAvailable: String(formData.get("quantityAvailable") || ""),
-    originRegion: String(formData.get("originRegion") || ""),
-    originCity: String(formData.get("originCity") || ""),
-    deliveryRegion: String(formData.get("deliveryRegion") || ""),
-    deliveryCity: String(formData.get("deliveryCity") || ""),
-    goodsCondition: String(formData.get("goodsCondition") || ""),
-    templateNote: String(formData.get("templateNote") || ""),
+  const values = supplyValuesFromFormData(formData, status);
+  values.title = buildAutoTitle({
+    packageTag: values.packageTag,
+    brand: values.brand,
+    model: values.model,
+    nicLabel: values.nicLabel,
+    tradeLocations: values.tradeLocations,
+    quote: values.quote,
+    currency: values.currency,
   });
 
   if (!values.partyId) return formError("请选择 Party（供货商／中介人）");
 
   const existing = await prisma.supplyOffer.findUnique({
     where: { id: supplyOfferId },
-    include: { packages: true },
+    include: { packages: { orderBy: { sortOrder: "asc" } } },
   });
   if (!existing) return formError("找不到该货源");
 
   const party = await prisma.party.findUnique({ where: { id: values.partyId } });
   if (!party) return formError("找不到所选 Party");
 
-  const pkg = packageValuesFromForm(formData);
-  const existingPrimary = existing.packages[0] ?? null;
-  const submittedPackage = packageHasData(pkg);
-  const existingPkg = existingPrimary
-    ? {
-        moq: existingPrimary.moq,
-        unitPriceAmount: existingPrimary.unitPriceAmount,
-        currency: existingPrimary.currency,
-        label: existingPrimary.label,
-      }
-    : null;
-  const clearPackage =
-    !submittedPackage && existing.packages.length > 0 && formData.has("packageMoq");
-  const nextPkg = submittedPackage ? pkg : clearPackage ? null : existingPkg;
-  const packageChanges =
-    submittedPackage || clearPackage
-      ? buildSupplyPackageChanges(existingPkg, nextPkg)
-      : [];
-  const replacePackage = packageChanges.length > 0;
-  const packagesForGate = submittedPackage
-    ? [pkg]
-    : clearPackage
-      ? []
-      : existing.packages.map((p) => ({
-          moq: p.moq,
-          unitPriceAmount: p.unitPriceAmount,
-          currency: p.currency,
-        }));
-
   const gate = evaluateSaveGate({
-    goodsForm: values.goodsForm,
+    packageTag: values.packageTag,
     brand: values.brand,
     model: values.model,
     quantityAvailable: values.quantityAvailable,
-    title: values.title,
-    originRegion: values.originRegion,
-    originCity: values.originCity,
-    deliveryRegion: values.deliveryRegion,
-    deliveryCity: values.deliveryCity,
-    goodsCondition: values.goodsCondition,
-    packages: packagesForGate,
+    moq: values.moq,
+    tradeLocations: values.tradeLocations,
+    nicLabel: values.nicLabel,
+    paymentMethods: values.paymentMethods,
+    currency: values.currency,
+    cost: values.cost,
+    quote: values.quote,
+    offlineCollect: values.offlineCollect,
+    templateNote: values.templateNote,
   });
 
   if (!gate.canSave) {
@@ -274,25 +242,18 @@ export async function updateSupplyAction(
     existing.isIncomplete !== gate.isIncomplete ||
     existing.missingFields.join(",") !== gate.missingFields.join(",");
 
-  if (changes.length === 0 && !replacePackage && !completenessChanged) {
+  if (changes.length === 0 && !completenessChanged) {
     return { ok: true };
   }
 
   const actor = actorDisplayName(ctx);
-  const logs = [
-    ...planSupplyFieldChangeLogs({
-      supplyOfferId,
-      actorUserId: ctx.userId,
-      actorDisplayName: actor,
-      changes,
-    }),
-    ...planSupplyPackageChangeLogs({
-      supplyOfferId,
-      actorUserId: ctx.userId,
-      actorDisplayName: actor,
-      changes: packageChanges,
-    }),
-  ];
+  const logs = planSupplyFieldChangeLogs({
+    supplyOfferId,
+    actorUserId: ctx.userId,
+    actorDisplayName: actor,
+    changes,
+  });
+  const pkg = primaryPackageFromOffer(values);
 
   await prisma.$transaction(async (tx) => {
     await tx.supplyOffer.update({
@@ -300,36 +261,40 @@ export async function updateSupplyAction(
       data: {
         partyId: values.partyId,
         status: values.status,
+        packageTag: values.packageTag,
         title: values.title,
-        goodsForm: values.goodsForm,
+        tradeLocations: values.tradeLocations,
         brand: values.brand,
         model: values.model,
+        nicLabel: values.nicLabel,
         quantityAvailable: values.quantityAvailable,
-        originRegion: values.originRegion,
-        originCity: values.originCity,
-        deliveryRegion: values.deliveryRegion,
-        deliveryCity: values.deliveryCity,
-        goodsCondition: values.goodsCondition,
+        moq: values.moq,
+        paymentMethods: values.paymentMethods,
+        currency: values.currency,
+        cost: values.cost,
+        quote: values.quote,
+        offlineCollect: values.offlineCollect,
         templateNote: values.templateNote,
+        spotOrForward: values.packageTag ?? undefined,
         isIncomplete: gate.isIncomplete,
         missingFields: gate.missingFields,
       },
     });
 
-    if (replacePackage) {
-      await tx.supplyPricePackage.deleteMany({ where: { supplyOfferId } });
-      if (submittedPackage) {
-        await tx.supplyPricePackage.create({
-          data: {
-            supplyOfferId,
-            label: pkg.label,
-            moq: pkg.moq,
-            unitPriceAmount: pkg.unitPriceAmount,
-            currency: pkg.currency || "CNY",
-            sortOrder: 0,
-          },
-        });
-      }
+    await tx.supplyPricePackage.deleteMany({ where: { supplyOfferId } });
+    if (packageHasOfferPricing(values)) {
+      await tx.supplyPricePackage.create({
+        data: {
+          supplyOfferId,
+          label: pkg.label,
+          moq: pkg.moq,
+          unitPriceAmount: pkg.unitPriceAmount,
+          unitPriceQuote: pkg.unitPriceAmount,
+          currency: pkg.currency,
+          paymentMethod: pkg.paymentMethod,
+          sortOrder: 0,
+        },
+      });
     }
 
     for (const log of logs) {
