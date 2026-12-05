@@ -72,7 +72,10 @@ export const SUPPLY_FIELD_LABELS: Record<SupplyEditableField, string> = {
   templateNote: "模版备注",
 };
 
-/** Format a min–max price pair in 万 for display / titles. */
+/**
+ * Format a min–max price pair in 万 for display / titles.
+ * Single value (min===max, or only one side filled) renders without a range.
+ */
 export function formatPriceRangeWan(
   min: number | null | undefined,
   max: number | null | undefined,
@@ -82,10 +85,9 @@ export function formatPriceRangeWan(
   let range: string;
   if (min != null && max != null) {
     range = min === max ? `${min} 万` : `${min} – ${max} 万`;
-  } else if (min != null) {
-    range = `${min} 万起`;
   } else {
-    range = `至 ${max} 万`;
+    // Only one side filled → treat as a single value (no open range wording)
+    range = `${min ?? max} 万`;
   }
   const cur = currency?.trim();
   return cur ? `${range} ${cur}` : range;
@@ -114,7 +116,7 @@ export function parseOfflineCollect(value: unknown): boolean {
   const s = String(value ?? "")
     .trim()
     .toLowerCase();
-  return s === "Y" || s === "yes" || s === "true" || s === "1" || s === "on";
+  return s === "y" || s === "yes" || s === "true" || s === "1" || s === "on";
 }
 
 function formatList(values: string[] | null | undefined): string {
