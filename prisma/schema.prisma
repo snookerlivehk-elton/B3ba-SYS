@@ -829,9 +829,10 @@ model DocDraft {
 
   template     DocTemplate       @relation(fields: [templateId], references: [id])
   createdBy    User              @relation("DocDraftCreator", fields: [createdByUserId], references: [id])
-  supplyOffer  SupplyOffer?      @relation(fields: [supplyOfferId], references: [id], onDelete: SetNull)
-  customerLead CustomerLead?     @relation(fields: [customerLeadId], references: [id], onDelete: SetNull)
-  versions     DocDraftVersion[]
+  supplyOffer   SupplyOffer?      @relation(fields: [supplyOfferId], references: [id], onDelete: SetNull)
+  customerLead  CustomerLead?     @relation(fields: [customerLeadId], references: [id], onDelete: SetNull)
+  versions      DocDraftVersion[]
+  skillExample  DocSkillExample?
 
   @@index([createdByUserId, updatedAt])
   @@index([templateId, status])
@@ -862,19 +863,22 @@ model DocDraftVersion {
   @@index([createdById])
 }
 
-/// P3 few-shot skill library stub（定稿样例；本期仅占位，默认不启用）
+/// P3 few-shot skill library：定稿正文写入样例；同范本下次生成注入 Top N
 model DocSkillExample {
-  id         String   @id @default(uuid())
-  templateId String?
-  title      String?
-  briefText  String?
-  bodyText   String
-  tags       String[] @default([])
-  isActive   Boolean  @default(false)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id            String   @id @default(uuid())
+  templateId    String?
+  /// Source finalized draft (one skill row per draft)
+  sourceDraftId String?  @unique
+  title         String?
+  briefText     String?
+  bodyText      String
+  tags          String[] @default([])
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
-  template DocTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  template    DocTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  sourceDraft DocDraft?    @relation(fields: [sourceDraftId], references: [id], onDelete: SetNull)
 
-  @@index([templateId, isActive])
+  @@index([templateId, isActive, createdAt])
 }

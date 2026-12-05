@@ -25,6 +25,10 @@ import {
   suggestTitleFromBrief,
 } from "@/lib/trading/docTemplates";
 import { loadDocLinkedSnapshot } from "@/lib/trading/docFieldSnapshot";
+import {
+  loadTopDocSkillExamples,
+  saveDocSkillExampleFromFinal,
+} from "@/lib/trading/docSkillExamples";
 
 export type DocumentActionState = {
   ok?: boolean;
@@ -191,6 +195,8 @@ export async function createAndGenerateDocumentAction(
     titleRaw ||
     suggestTitleFromBrief(template.nameZh, titleHintParts.join(" · ") || "");
 
+  const fewShotExamples = await loadTopDocSkillExamples(template.id);
+
   const gen = await generateDocumentDraft({
     systemPrompt: template.systemPrompt,
     templateName: template.nameZh,
@@ -198,6 +204,7 @@ export async function createAndGenerateDocumentAction(
     ocrText,
     outlineHint: template.outlineHint,
     linkedSnapshot,
+    fewShotExamples,
   });
 
   if (!gen.text.trim()) {
@@ -233,6 +240,8 @@ export async function createAndGenerateDocumentAction(
           supplyOfferId: linked.snapshot.supplyOfferId,
           customerLeadId: linked.snapshot.customerLeadId,
           hasLinkedSnapshot: Boolean(linkedSnapshot),
+          fewShotCount: fewShotExamples.length,
+          fewShotIds: fewShotExamples.map((ex) => ex.id),
         },
         createdById: ctx.userId,
       },
@@ -372,13 +381,30 @@ export async function finalizeDocumentAction(
 
   const draft = await prisma.docDraft.findUnique({ where: { id: draftId } });
   if (!draft) return formError("草稿不存在");
-  if (draft.status === "FINAL") {
-    return { ok: true, draftId, message: "已经是定稿" };
-  }
 
-  const bodyText = bodyTextRaw.trim() || draft.bodyText;
+  const bodyText =
+    bodyTextRaw.trim() ||
+    draft.finalBodyText ||
+    draft.bodyText;
   if (!bodyText.trim()) return formError("正文为空，无法定稿");
 
+  if (draft.status === "FINAL") {
+    // Ensure skill library has a row (e.g. drafts finalized before P3)
+    try {
+      await saveDocSkillExampleFromFinal({
+        templateId: draft.templateId,
+        draftId: draft.id,
+        title: draft.title,
+        briefText: draft.briefText,
+        bodyText,
+      });
+    } catch {
+      /* soft: already final */
+    }
+    return { ok: true, draftId, bodyText, message: "已经是定稿" };
+  }
+
+  let skillCreated = false;
   await prisma.$transaction(async (tx) => {
     await tx.docDraft.update({
       where: { id: draft.id },
@@ -397,13 +423,29 @@ export async function finalizeDocumentAction(
         kind: "FINAL",
         bodyText,
         createdById: ctx.userId,
-        meta: { finalized: true },
+        meta: { finalized: true, skillLibrary: true },
       },
     });
+    const skill = await saveDocSkillExampleFromFinal(
+      {
+        templateId: draft.templateId,
+        draftId: draft.id,
+        title: draft.title,
+        briefText: draft.briefText,
+        bodyText,
+      },
+      tx,
+    );
+    skillCreated = skill.created;
   });
 
   revalidateDocPaths(draft.id);
-  return { ok: true, draftId, bodyText, message: "已定稿" };
+  return {
+    ok: true,
+    draftId,
+    bodyText,
+    message: skillCreated ? "已定稿；已写入技能样例" : "已定稿；已更新技能样例",
+  };
 }
 
 export async function exportDocumentPdfAction(
