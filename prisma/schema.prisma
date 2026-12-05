@@ -209,6 +209,8 @@ model Party {
   address         String?
   /// Card-level remarks（备注）≠ timeline NOTE
   remarks         String?
+  /// Soft-disable: hidden from list by default; excluded from party pickers
+  isDisabled      Boolean    @default(false)
   createdByUserId String
   lastTimelineAt  DateTime?
   createdAt       DateTime   @default(now())
@@ -223,6 +225,7 @@ model Party {
   @@index([name])
   @@index([createdByUserId])
   @@index([lastTimelineAt])
+  @@index([isDisabled])
 }
 
 model CustomerLead {

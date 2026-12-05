@@ -6,6 +6,10 @@ import { prisma } from "@/lib/db";
 import { requireTradingContext } from "@/lib/auth/require";
 import { canEditRecords } from "@/lib/trading/permissions";
 import { loadFieldLexicon } from "@/lib/trading/loadFieldLexicon";
+import {
+  PARTY_PICKER_SELECT,
+  partyPickerWhere,
+} from "@/lib/trading/partyDisabled";
 
 export default async function NewSupplyPage() {
   const ctx = await requireTradingContext();
@@ -15,15 +19,9 @@ export default async function NewSupplyPage() {
 
   const [parties, lexicon, currencyRows] = await Promise.all([
     prisma.party.findMany({
+      where: partyPickerWhere(),
       orderBy: [{ name: "asc" }],
-      select: {
-        id: true,
-        recordCode: true,
-        name: true,
-        contactName: true,
-        contactPhone: true,
-        contactEmail: true,
-      },
+      select: PARTY_PICKER_SELECT,
     }),
     loadFieldLexicon(),
     prisma.currencyDict.findMany({

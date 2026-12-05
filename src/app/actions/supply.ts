@@ -31,6 +31,7 @@ import {
   planSupplyNoteLog,
 } from "@/lib/trading/updateLog";
 import { allocateNextRecordCode } from "@/lib/trading/recordCode";
+import { partyAssignBlockedMessage } from "@/lib/trading/partyDisabled";
 
 export type SupplyActionState = {
   error?: string;
@@ -81,6 +82,10 @@ export async function createSupplyAction(
 
   const party = await prisma.party.findUnique({ where: { id: values.partyId } });
   if (!party) return formError("找不到所选 Party");
+  const createPartyBlocked = partyAssignBlockedMessage(party, {
+    selectedPartyId: values.partyId,
+  });
+  if (createPartyBlocked) return formError(createPartyBlocked);
 
   const gate = evaluateSaveGate({
     packageTag: values.packageTag,
@@ -214,6 +219,11 @@ export async function updateSupplyAction(
 
   const party = await prisma.party.findUnique({ where: { id: values.partyId } });
   if (!party) return formError("找不到所选 Party");
+  const updatePartyBlocked = partyAssignBlockedMessage(party, {
+    currentPartyId: existing.partyId,
+    selectedPartyId: values.partyId,
+  });
+  if (updatePartyBlocked) return formError(updatePartyBlocked);
 
   const gate = evaluateSaveGate({
     packageTag: values.packageTag,
