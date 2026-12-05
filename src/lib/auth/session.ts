@@ -5,7 +5,24 @@ import { prisma } from "@/lib/db";
 import type { SessionPayload, TradingContext } from "./types";
 
 const COOKIE_NAME = process.env.SESSION_COOKIE_NAME || "b3ba_session";
-const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
+
+/** ~10y persistent cookie ceiling when sessions are configured not to expire. */
+export const PERSISTENT_SESSION_COOKIE_MAX_AGE = 60 * 60 * 24 * 365 * 10;
+
+/**
+ * Session lifetime in seconds.
+ * `0` (default) = no JWT expiry; cookie kept for PERSISTENT_SESSION_COOKIE_MAX_AGE
+ * so internal users stay signed in until they log out (or the account is disabled).
+ */
+export function resolveSessionTtlSeconds(
+  env: NodeJS.ProcessEnv = process.env,
+): number {
+  const raw = env.SESSION_TTL_SECONDS;
+  if (raw == null || String(raw).trim() === "") return 0;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.floor(n);
+}
 
 function getSecretKey() {
   const secret = process.env.AUTH_SECRET;
@@ -30,7 +47,8 @@ export function getSessionCookieName() {
 }
 
 export async function createSessionToken(payload: SessionPayload): Promise<string> {
-  return new SignJWT({
+  const ttl = resolveSessionTtlSeconds();
+  let builder = new SignJWT({
     email: payload.email,
     role: payload.role,
     name: payload.name,
@@ -38,9 +56,14 @@ export async function createSessionToken(payload: SessionPayload): Promise<strin
   })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(payload.userId)
-    .setIssuedAt()
-    .setExpirationTime(`${SESSION_TTL_SECONDS}s`)
-    .sign(getSecretKey());
+    .setIssuedAt();
+
+  // Only attach exp when a positive TTL is configured.
+  if (ttl > 0) {
+    builder = builder.setExpirationTime(`${ttl}s`);
+  }
+
+  return builder.sign(getSecretKey());
 }
 
 export async function verifySessionToken(
@@ -91,12 +114,13 @@ export async function hydrateSessionFromDb(
 
 export async function setSessionCookie(token: string) {
   const jar = await cookies();
+  const ttl = resolveSessionTtlSeconds();
   jar.set(COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: "lax",
     secure: resolveSessionCookieSecure(),
     path: "/",
-    maxAge: SESSION_TTL_SECONDS,
+    maxAge: ttl > 0 ? ttl : PERSISTENT_SESSION_COOKIE_MAX_AGE,
   });
 }
 
