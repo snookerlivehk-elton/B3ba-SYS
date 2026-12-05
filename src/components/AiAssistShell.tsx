@@ -1,12 +1,17 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { parseIntakeTextAction } from "@/app/actions/intake";
+import { useRef, useState, useTransition } from "react";
+import {
+  ocrIntakeMediaAction,
+  parseIntakeTextAction,
+} from "@/app/actions/intake";
 import {
   matchMultiSelectValues,
   titleAfterIntakeApply,
 } from "@/lib/ai/applyIntakeSuggestion";
 import type { IntakeFillSuggestion, IntakeKind } from "@/lib/ai/intakeFill";
+import { mergeOcrIntoPaste } from "@/lib/ocr/intakeMedia";
+import { prepareIntakeOcrFiles } from "@/lib/ocr/prepareIntakeOcrFiles";
 
 function setInputValue(name: string, value: string) {
   const el = document.querySelector<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(
@@ -127,7 +132,7 @@ function applySuggestion(suggestion: IntakeFillSuggestion) {
   if (title) setInputValue("title", title);
 }
 
-/** Optional AI intake — maps text via historical field lexicon (+ OpenRouter when set). */
+/** Optional AI intake — image/PDF OCR → paste → lexicon (+ OpenRouter text). */
 export function AiAssistShell({
   pastePlaceholder,
   kind,
@@ -139,7 +144,37 @@ export function AiAssistShell({
   const [text, setText] = useState("");
   const [notes, setNotes] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [fileSummary, setFileSummary] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [ocrPending, setOcrPending] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const busy = pending || ocrPending;
+
+  async function runOcrFromFiles(fileList: FileList | null) {
+    if (!fileList?.length) return;
+    setError(null);
+    setOcrPending(true);
+    try {
+      const files = [...fileList];
+      setFileSummary(files.map((f) => f.name).join("、"));
+      const prepared = await prepareIntakeOcrFiles(files);
+      const result = await ocrIntakeMediaAction({ images: prepared.images });
+      const allNotes = [...prepared.notes, ...result.notes];
+      setNotes(allNotes);
+      if (result.text.trim()) {
+        setText((prev) => mergeOcrIntoPaste(prev, result.text));
+      }
+      if (result.error) {
+        setError(result.error);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "图片／PDF 识别失败");
+    } finally {
+      setOcrPending(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
 
   return (
     <section className="supply-ai">
@@ -149,13 +184,38 @@ export function AiAssistShell({
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
       >
-        {open ? "▾" : "▸"} AI 辅助录入（历史字段词表）
+        {open ? "▾" : "▸"} AI 辅助录入（图片 OCR＋词表）
       </button>
       {open ? (
         <div className="supply-ai__body">
           <p className="muted" style={{ marginTop: 0 }}>
-            粘贴盘口／询价文字 → 按历史字段值映射填入。无 OpenRouter 时用词表关键词；不挡保存。
+            上传图片／PDF 识别到粘贴框，可再改字，再「解析并填入」。识别不存附件；无
+            key 时贴字＋词表仍可用，不挡保存。
           </p>
+
+          <div className="supply-ai__media">
+            <label className="field supply-ai__upload">
+              <span className="field__label">图片／PDF</span>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*,application/pdf"
+                multiple
+                className="field__control supply-ai__file"
+                disabled={busy}
+                onChange={(e) => {
+                  void runOcrFromFiles(e.target.files);
+                }}
+              />
+            </label>
+            {fileSummary ? (
+              <p className="muted supply-ai__file-summary">{fileSummary}</p>
+            ) : null}
+            {ocrPending ? (
+              <p className="muted supply-ai__ocr-status">识别中…</p>
+            ) : null}
+          </div>
+
           <label className="field">
             <span className="field__label">粘贴文字</span>
             <textarea
@@ -164,6 +224,7 @@ export function AiAssistShell({
               onChange={(e) => setText(e.target.value)}
               placeholder={pastePlaceholder}
               className="field__control"
+              disabled={ocrPending}
             />
           </label>
           {error ? <p className="form-msg--error">{error}</p> : null}
@@ -177,7 +238,7 @@ export function AiAssistShell({
           <button
             type="button"
             className="btn-primary"
-            disabled={pending || !text.trim()}
+            disabled={busy || !text.trim()}
             onClick={() => {
               setError(null);
               startTransition(async () => {

@@ -1,5 +1,11 @@
 import { getConfiguredVisionModel } from "@/lib/ai/modelConfig";
-import type { OcrInput, OcrProvider, OcrResult } from "./types";
+import {
+  collectOcrImageParts,
+  ocrPromptForPurpose,
+  type OcrInput,
+  type OcrProvider,
+  type OcrResult,
+} from "./types";
 import { StubOcrProvider } from "./stub";
 
 function openRouterReady(): boolean {
@@ -22,26 +28,32 @@ export class OpenRouterVisionOcrProvider implements OcrProvider {
     const base =
       process.env.OPENROUTER_BASE_URL?.trim() || "https://openrouter.ai/api/v1";
     const timeoutMs = Number(process.env.AI_REQUEST_TIMEOUT_MS || 60000);
+    const imageParts = collectOcrImageParts(input);
 
     try {
       const content: Array<Record<string, unknown>> = [
         {
           type: "text",
-          text:
-            "Extract all readable contract text from this document image. " +
-            "Return plain text only, preserving line breaks. If unreadable, say so briefly.",
+          text: ocrPromptForPurpose(input.purpose),
         },
       ];
 
-      if (input.bytes && input.bytes.byteLength > 0) {
-        const mime = input.mimeType || "image/png";
-        if (mime.startsWith("image/")) {
-          const b64 = Buffer.from(input.bytes).toString("base64");
+      for (let i = 0; i < imageParts.length; i++) {
+        const part = imageParts[i]!;
+        const mime = part.mimeType.startsWith("image/")
+          ? part.mimeType
+          : "image/png";
+        const b64 = Buffer.from(part.bytes).toString("base64");
+        if (imageParts.length > 1) {
           content.push({
-            type: "image_url",
-            image_url: { url: `data:${mime};base64,${b64}` },
+            type: "text",
+            text: `--- Image / page ${i + 1} of ${imageParts.length} ---`,
           });
         }
+        content.push({
+          type: "image_url",
+          image_url: { url: `data:${mime};base64,${b64}` },
+        });
       }
 
       if (input.hintText?.trim()) {
@@ -51,7 +63,12 @@ export class OpenRouterVisionOcrProvider implements OcrProvider {
         });
       }
 
-      if (content.length === 1 && !input.hintText?.trim()) {
+      if (imageParts.length === 0 && !input.hintText?.trim()) {
+        return this.fallback.extract(input);
+      }
+
+      // Vision models need at least one image; hint-only → stub paste path.
+      if (imageParts.length === 0) {
         return this.fallback.extract(input);
       }
 

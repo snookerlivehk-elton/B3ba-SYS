@@ -2,7 +2,14 @@ import { OpenRouterVisionOcrProvider } from "./openrouterVision";
 import { StubOcrProvider } from "./stub";
 import type { OcrProvider } from "./types";
 
-export type { OcrInput, OcrResult, OcrProvider } from "./types";
+export type {
+  OcrInput,
+  OcrResult,
+  OcrProvider,
+  OcrPurpose,
+  OcrImagePart,
+} from "./types";
+export { collectOcrImageParts, ocrPromptForPurpose } from "./types";
 export { StubOcrProvider } from "./stub";
 export { OpenRouterVisionOcrProvider } from "./openrouterVision";
 

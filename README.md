@@ -111,7 +111,7 @@ Schema **不建** `SalesTeam`／`ContactRequest`／`DealIntent`。建货／客 *
 3. ECS／SAE／容器：`npm run build && npm start`；注入密钥。
 4. HTTPS + `NODE_ENV=production`（Cookie `secure`）。
 
-货／客详情页支持附件（ORIGINAL／SIGNED／SPEC／OTHER；可改显示名）与合约文字 OCR→AI 校对→用户确认、原文 vs 签回 diff，以及 SPEC／BOM OCR→AI 提取→确认（全文＋module／description／qty 表列；不回填模版）。无 OCR／OpenRouter key 时贴上路径仍可用。批量同步阿里云不在本阶段。
+货／客**建立**页 AI 辅助支持图片／PDF（页图）Vision OCR → 粘贴框 → 解析填入；上传仅临时识别、**不**存附件。详情页附件（ORIGINAL／SIGNED／SPEC／OTHER；可改显示名）与合约文字 OCR→AI 校对→用户确认、原文 vs 签回 diff，以及 SPEC／BOM OCR→AI 提取→确认（全文＋module／description／qty 表列；不回填模版）不变。无 OCR／OpenRouter key 时贴上／词表路径仍可用，不挡保存。批量同步阿里云不在本阶段。
 
 ## 许可
 

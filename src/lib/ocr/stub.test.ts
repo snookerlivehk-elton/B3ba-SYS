@@ -18,6 +18,12 @@ describe("StubOcrProvider", () => {
     expect(r.note).toMatch(/OCR/);
   });
 
+  it("intake purpose uses paste-friendly empty note", async () => {
+    const r = await new StubOcrProvider().extract({ purpose: "intake" });
+    expect(r.text).toBe("");
+    expect(r.note).toMatch(/盘口|询价/);
+  });
+
   it("getOcrProvider never throws without keys", async () => {
     const prev = process.env.OPENROUTER_API_KEY;
     delete process.env.OPENROUTER_API_KEY;
