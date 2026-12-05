@@ -8,8 +8,8 @@ export default async function NewUserPage() {
 
   return (
     <ShellPage title="建立使用者" description="设定角色、canEdit 与初始密码。">
-      <Link href="/settings" className="party-back">
-        ← 返回设定
+      <Link href="/settings/users" className="party-back">
+        ← 返回使用者
       </Link>
       <UserCreateForm />
     </ShellPage>

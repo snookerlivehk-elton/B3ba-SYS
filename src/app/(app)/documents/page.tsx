@@ -3,24 +3,8 @@ import { ShellPage } from "@/components/ShellPage";
 import { DocumentCreateForm } from "@/components/documents/DocumentCreateForm";
 import { requireTradingContext } from "@/lib/auth/require";
 import { canEditRecords } from "@/lib/trading/permissions";
+import { ensureDefaultDocTemplates } from "@/lib/trading/ensureDocTemplates";
 import { prisma } from "@/lib/db";
-import { DEFAULT_DOC_TEMPLATES } from "@/lib/trading/docTemplates";
-
-async function ensureTemplates() {
-  const count = await prisma.docTemplate.count();
-  if (count > 0) return;
-  await prisma.docTemplate.createMany({
-    data: DEFAULT_DOC_TEMPLATES.map((t) => ({
-      code: t.code,
-      nameZh: t.nameZh,
-      description: t.description,
-      systemPrompt: t.systemPrompt,
-      outlineHint: t.outlineHint,
-      sortOrder: t.sortOrder,
-      isActive: true,
-    })),
-  });
-}
 
 function formatWhen(date: Date): string {
   return new Intl.DateTimeFormat("zh-HK", {
@@ -35,7 +19,7 @@ function formatWhen(date: Date): string {
 
 export default async function DocumentsPage() {
   const ctx = await requireTradingContext();
-  await ensureTemplates();
+  await ensureDefaultDocTemplates();
 
   const [templates, drafts] = await Promise.all([
     prisma.docTemplate.findMany({
@@ -67,14 +51,8 @@ export default async function DocumentsPage() {
   return (
     <ShellPage
       title="文件生成"
-      description="选种类 → 可选关联货／客 → 说明／OCR → 初稿 → 多轮改稿 → 定稿／导出（文字模型槽）"
+      description="选种类 → 可选关联货／客 → 说明／OCR → 初稿 → 多轮改稿 → 定稿／导出（文字模型槽）。范本请到设定 → 文件／范本管理。"
     >
-      <div style={{ display: "flex", gap: "0.5rem", marginBottom: "0.85rem" }}>
-        <Link href="/documents/templates" className="btn-secondary" style={{ textAlign: "center" }}>
-          编辑范本
-        </Link>
-      </div>
-
       <h2 style={{ fontSize: "1.05rem", margin: "0 0 0.55rem" }}>新建</h2>
       <DocumentCreateForm templates={templates} canEdit={canEdit} />
 

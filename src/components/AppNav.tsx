@@ -39,11 +39,9 @@ export function AppNav({ ctx }: { ctx: TradingContext }) {
             {l.label}
           </Link>
         ))}
-        {ctx.isSysAdmin ? (
-          <Link href="/settings" className="app-nav__link">
-            设定
-          </Link>
-        ) : null}
+        <Link href="/settings" className="app-nav__link">
+          设定
+        </Link>
       </nav>
     </header>
   );

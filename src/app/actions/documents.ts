@@ -24,10 +24,8 @@ import {
   decodeIntakeOcrImages,
   type IntakeOcrImageInput,
 } from "@/lib/ocr/intakeMedia";
-import {
-  DEFAULT_DOC_TEMPLATES,
-  suggestTitleFromBrief,
-} from "@/lib/trading/docTemplates";
+import { suggestTitleFromBrief } from "@/lib/trading/docTemplates";
+import { ensureDefaultDocTemplates } from "@/lib/trading/ensureDocTemplates";
 import { loadDocLinkedSnapshot } from "@/lib/trading/docFieldSnapshot";
 import {
   loadTopDocSkillExamples,
@@ -52,25 +50,15 @@ function formError(message: string): DocumentActionState {
   return { ok: false, error: message };
 }
 
-async function ensureDefaultTemplates(): Promise<void> {
-  const count = await prisma.docTemplate.count();
-  if (count > 0) return;
-  await prisma.docTemplate.createMany({
-    data: DEFAULT_DOC_TEMPLATES.map((t) => ({
-      code: t.code,
-      nameZh: t.nameZh,
-      description: t.description,
-      systemPrompt: t.systemPrompt,
-      outlineHint: t.outlineHint,
-      sortOrder: t.sortOrder,
-      isActive: true,
-    })),
-  });
-}
-
 function revalidateDocPaths(draftId?: string) {
   revalidatePath("/documents");
   if (draftId) revalidatePath(`/documents/${draftId}`);
+}
+
+function revalidateDocTemplatePaths() {
+  revalidatePath("/documents");
+  revalidatePath("/settings/document-templates");
+  revalidatePath("/documents/templates");
 }
 
 async function nextRevision(draftId: string): Promise<number> {
@@ -162,7 +150,7 @@ export async function createAndGenerateDocumentAction(
     throw e;
   }
 
-  await ensureDefaultTemplates();
+  await ensureDefaultDocTemplates();
 
   const templateId = String(formData.get("templateId") || "").trim();
   const briefText = String(formData.get("briefText") || "");
@@ -622,8 +610,7 @@ export async function upsertDocTemplateAction(
         updatedById: ctx.userId,
       },
     });
-    revalidatePath("/documents");
-    revalidatePath("/documents/templates");
+    revalidateDocTemplatePaths();
     return { ok: true, message: "范本已更新" };
   }
 
@@ -645,7 +632,6 @@ export async function upsertDocTemplateAction(
       updatedById: ctx.userId,
     },
   });
-  revalidatePath("/documents");
-  revalidatePath("/documents/templates");
+  revalidateDocTemplatePaths();
   return { ok: true, message: "范本已新增" };
 }
