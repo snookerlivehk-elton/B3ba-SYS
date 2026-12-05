@@ -18,6 +18,10 @@ import {
   aiModelValuesFromForm,
 } from "@/lib/trading/settingsAiModels";
 import {
+  normalizeTradeTermLabel,
+  tradeTermValuesFromForm,
+} from "@/lib/trading/settingsTradeTerms";
+import {
   assertSafeUserUpdate,
   userValuesFromForm,
 } from "@/lib/trading/settingsUsers";
@@ -206,6 +210,110 @@ export async function addCurrencyAction(
 
   revalidatePath("/settings");
   return { ok: true, message: `已加入币种 ${values.code}` };
+}
+
+export async function addTradeTermAction(
+  _prev: SettingsActionState,
+  formData: FormData,
+): Promise<SettingsActionState> {
+  const gate = await requireAdminOrError();
+  if (!gate.ok) return gate.state;
+
+  const parsed = tradeTermValuesFromForm(formData);
+  if (!parsed.ok) return formError(parsed.error);
+  const values = parsed.values;
+
+  const existing = await prisma.tradeTermDict.findUnique({
+    where: { code: values.code },
+  });
+  if (existing) {
+    if (existing.isActive) return formError(`贸易条款 ${values.code} 已存在`);
+    await prisma.tradeTermDict.update({
+      where: { code: values.code },
+      data: {
+        labelZh: values.labelZh,
+        labelEn: values.labelEn,
+        isActive: true,
+      },
+    });
+  } else {
+    const maxSort = await prisma.tradeTermDict.aggregate({
+      _max: { sortOrder: true },
+    });
+    await prisma.tradeTermDict.create({
+      data: {
+        code: values.code,
+        labelZh: values.labelZh,
+        labelEn: values.labelEn,
+        isActive: true,
+        sortOrder: (maxSort._max.sortOrder ?? -1) + 1,
+      },
+    });
+  }
+
+  revalidatePath("/settings");
+  revalidatePath("/supplies/new");
+  revalidatePath("/customers/new");
+  return { ok: true, message: `已加入贸易条款 ${values.code}` };
+}
+
+export async function updateTradeTermAction(
+  _prev: SettingsActionState,
+  formData: FormData,
+): Promise<SettingsActionState> {
+  const gate = await requireAdminOrError();
+  if (!gate.ok) return gate.state;
+
+  const termId = String(formData.get("termId") || "").trim();
+  if (!termId) return formError("缺少条款 id");
+
+  const labelZh = normalizeTradeTermLabel(formData.get("labelZh"));
+  if (!labelZh) return formError("请填写中文名称");
+  const labelEnRaw = normalizeTradeTermLabel(formData.get("labelEn"));
+
+  const existing = await prisma.tradeTermDict.findUnique({
+    where: { id: termId },
+  });
+  if (!existing) return formError("贸易条款不存在");
+  if (!existing.isActive) return formError("该条款已停用");
+
+  await prisma.tradeTermDict.update({
+    where: { id: termId },
+    data: {
+      labelZh,
+      labelEn: labelEnRaw || null,
+    },
+  });
+
+  revalidatePath("/settings");
+  return { ok: true, message: `已更新 ${existing.code}` };
+}
+
+export async function deactivateTradeTermAction(
+  _prev: SettingsActionState,
+  formData: FormData,
+): Promise<SettingsActionState> {
+  const gate = await requireAdminOrError();
+  if (!gate.ok) return gate.state;
+
+  const termId = String(formData.get("termId") || "").trim();
+  if (!termId) return formError("缺少条款 id");
+
+  const existing = await prisma.tradeTermDict.findUnique({
+    where: { id: termId },
+  });
+  if (!existing) return formError("贸易条款不存在");
+  if (!existing.isActive) return formError("该条款已停用");
+
+  await prisma.tradeTermDict.update({
+    where: { id: termId },
+    data: { isActive: false },
+  });
+
+  revalidatePath("/settings");
+  revalidatePath("/supplies/new");
+  revalidatePath("/customers/new");
+  return { ok: true, message: `已停用 ${existing.code}` };
 }
 
 export async function updateAiModelsAction(

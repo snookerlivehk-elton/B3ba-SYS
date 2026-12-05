@@ -105,7 +105,7 @@ export function SupplyEditForm({
           />
           <DetailViewRow label="品牌" value={offer.brand} />
           <DetailViewRow label="型号" value={offer.model} />
-          <DetailViewRow label="NIC" value={offer.nicLabel} />
+          <DetailViewRow label="内存" value={offer.nicLabel} />
           <DetailViewRow label="可售数量" value={offer.quantityAvailable} />
           <DetailViewRow label="MOQ" value={offer.moq} />
           <DetailViewRow

@@ -100,7 +100,7 @@ export function SupplyFormFields({
           name="title"
           readOnly
           defaultValue={defaults?.title ?? ""}
-          placeholder="保存时按：套餐 · 品牌型号NIC · 地点 · 原单价"
+          placeholder="保存时按：套餐 · 品牌型号内存 · 地点 · 原单价"
           className="field__control"
         />
         <span className="muted" style={{ fontSize: "0.78rem" }}>
@@ -114,7 +114,6 @@ export function SupplyFormFields({
         requiredHint="*"
         options={lex.tradeLocations}
         defaults={defaults?.tradeLocations}
-        customName="tradeLocationsCustom"
         readOnly={readOnly}
       />
 
@@ -137,11 +136,11 @@ export function SupplyFormFields({
       />
       <HistorySuggestField
         name="nicLabel"
-        label="NIC"
+        label="内存"
         listId="supply-nic-list"
         options={lex.nicLabels}
         defaultValue={defaults?.nicLabel}
-        placeholder="例：T3／T4"
+        placeholder="例：3T／4T"
         readOnly={readOnly}
       />
 
@@ -181,7 +180,6 @@ export function SupplyFormFields({
         label="付款方式"
         options={lex.paymentMethods}
         defaults={defaults?.paymentMethods}
-        customName="paymentMethodsCustom"
         readOnly={readOnly}
       />
 

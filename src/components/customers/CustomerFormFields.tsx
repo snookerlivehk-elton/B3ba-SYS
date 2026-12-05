@@ -97,7 +97,7 @@ export function CustomerFormFields({
           name="title"
           readOnly
           defaultValue={defaults?.title ?? ""}
-          placeholder="保存时按：套餐 · 品牌型号NIC · 地点"
+          placeholder="保存时按：套餐 · 品牌型号内存 · 地点"
           className="field__control"
         />
       </label>
@@ -108,7 +108,6 @@ export function CustomerFormFields({
         requiredHint="*"
         options={lex.tradeLocations}
         defaults={defaults?.tradeLocations}
-        customName="tradeLocationsCustom"
         readOnly={readOnly}
       />
 
@@ -131,11 +130,11 @@ export function CustomerFormFields({
       />
       <HistorySuggestField
         name="nicLabel"
-        label="NIC"
+        label="内存"
         listId="customer-nic-list"
         options={lex.nicLabels}
         defaultValue={defaults?.nicLabel}
-        placeholder="例：T3／T4"
+        placeholder="例：3T／4T"
         readOnly={readOnly}
       />
 
@@ -144,7 +143,6 @@ export function CustomerFormFields({
         label="付款方式"
         options={lex.paymentMethods}
         defaults={defaults?.paymentMethods}
-        customName="paymentMethodsCustom"
         readOnly={readOnly}
       />
 

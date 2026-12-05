@@ -39,7 +39,7 @@ export default async function NewCustomerPage() {
   return (
     <ShellPage
       title="建立客源"
-      description="必选 Party、套餐标签、交易地点；品牌／型号／NIC 可从货源历史选或自填。"
+      description="必选 Party、套餐标签、交易地点；品牌／型号／内存 可从货源历史选或自填。"
     >
       <Link href="/customers" className="party-back">
         ← 返回客源

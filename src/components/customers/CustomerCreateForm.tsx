@@ -43,7 +43,7 @@ export function CustomerCreateForm({
         </ul>
       ) : null}
       <p className="muted" style={{ marginBottom: "0.75rem", fontSize: "0.85rem" }}>
-        硬挡：套餐标签 + 交易地点；品牌／型号／NIC 等缺项可存并标「资料不完整」。标题自动生成。
+        硬挡：套餐标签 + 交易地点；品牌／型号／内存 等缺项可存并标「资料不完整」。标题自动生成。
       </p>
       <div className="party-sticky-actions">
         <button type="submit" disabled={pending} className="btn-primary">

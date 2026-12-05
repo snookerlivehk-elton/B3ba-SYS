@@ -52,7 +52,7 @@ npm run db:seed
 | `user-b@demo` | `USER` | true |
 | `user-c@demo` | `USER` | **false**（唯读演示） |
 
-另种子：Party「诚渊供应链」（供货商）、「星河中介」（中介人）；币种 `CNY`／`HKD`／`USD`／`USDT`；交易条件 LC／TT／CASH／PREPAID／OA／MIXED。
+另种子：Party「诚渊供应链」（供货商）、「星河中介」（中介人）；币种 `CNY`／`HKD`／`USD`／`USDT`；贸易条款 LC／SBLC／TT／COD／预付／共管／本票／USDT；交易地点仅 国内／香港／海外。
 
 ### 4. 开发服务器
 

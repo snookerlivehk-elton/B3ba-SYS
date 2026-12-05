@@ -4,6 +4,8 @@ import { normalizeOptionalText } from "./partyFields";
 import { displayLogValue, formatFieldDiffTitle } from "./logDiffFormat";
 import { packageTagLabel, parsePackageTag } from "./packageTag";
 import { parseMultiSelectForm } from "./fieldLexicon";
+import { mapLegacyPaymentMethods } from "./settingsTradeTerms";
+import { normalizeTradeLocations } from "./tradeLocations";
 
 export const SUPPLY_EDITABLE_FIELDS = [
   "partyId",
@@ -53,7 +55,7 @@ export const SUPPLY_FIELD_LABELS: Record<SupplyEditableField, string> = {
   tradeLocations: "交易地点",
   brand: "品牌",
   model: "型号",
-  nicLabel: "NIC",
+  nicLabel: "内存",
   quantityAvailable: "可售数量",
   moq: "MOQ",
   paymentMethods: "付款方式",
@@ -205,17 +207,15 @@ export function supplyValuesFromForm(input: {
     status: input.status,
     packageTag: parsePackageTag(input.packageTag),
     title: normalizeOptionalText(input.title),
-    tradeLocations: (input.tradeLocations ?? [])
-      .map((v) => v.trim())
-      .filter(Boolean),
+    tradeLocations: normalizeTradeLocations(input.tradeLocations ?? []),
     brand: normalizeOptionalText(input.brand),
     model: normalizeOptionalText(input.model),
     nicLabel: normalizeOptionalText(input.nicLabel),
     quantityAvailable: parseOptionalFloat(input.quantityAvailable),
     moq: parseOptionalFloat(input.moq),
-    paymentMethods: (input.paymentMethods ?? [])
-      .map((v) => v.trim())
-      .filter(Boolean),
+    paymentMethods: mapLegacyPaymentMethods(
+      (input.paymentMethods ?? []).map((v) => v.trim()).filter(Boolean),
+    ),
     currency: normalizeOptionalText(input.currency) ?? "CNY",
     cost: parseOptionalFloat(input.cost),
     quote: parseOptionalFloat(input.quote),
@@ -233,21 +233,13 @@ export function supplyValuesFromFormData(
     status,
     packageTag: String(formData.get("packageTag") || ""),
     title: String(formData.get("title") || ""),
-    tradeLocations: parseMultiSelectForm(
-      formData,
-      "tradeLocations",
-      "tradeLocationsCustom",
-    ),
+    tradeLocations: parseMultiSelectForm(formData, "tradeLocations"),
     brand: String(formData.get("brand") || ""),
     model: String(formData.get("model") || ""),
     nicLabel: String(formData.get("nicLabel") || ""),
     quantityAvailable: String(formData.get("quantityAvailable") || ""),
     moq: String(formData.get("moq") || ""),
-    paymentMethods: parseMultiSelectForm(
-      formData,
-      "paymentMethods",
-      "paymentMethodsCustom",
-    ),
+    paymentMethods: parseMultiSelectForm(formData, "paymentMethods"),
     currency: String(formData.get("currency") || ""),
     cost: String(formData.get("cost") || ""),
     quote: String(formData.get("quote") || ""),

@@ -2,6 +2,8 @@ import Link from "next/link";
 import { ShellPage } from "@/components/ShellPage";
 import { AiModelSettingsForm } from "@/components/settings/AiModelSettingsForm";
 import { CurrencyAddForm } from "@/components/settings/CurrencyAddForm";
+import { TradeTermAddForm } from "@/components/settings/TradeTermAddForm";
+import { TradeTermEditForm } from "@/components/settings/TradeTermEditForm";
 import {
   OPENROUTER_DEEPSEEK_CHAT,
   OPENROUTER_DEEPSEEK_VISION,
@@ -127,23 +129,18 @@ export default async function SettingsPage() {
       <section className="party-section">
         <h2 className="party-section__title">贸易条款字典</h2>
         <p className="muted" style={{ marginBottom: "0.75rem" }}>
-          只读壳（schema 已有 TradeTermDict；编辑 UI 后续）。
+          付款方式多选来源。默认 LC／SBLC／TT／COD／预付／共管／本票／USDT；可增删改。
         </p>
         {tradeTerms.length === 0 ? (
-          <p className="muted">尚无条款（请跑 seed）。</p>
+          <p className="muted">尚无条款（请跑 seed 或下方加入）。</p>
         ) : (
           <ul className="settings-dict-list">
             {tradeTerms.map((t) => (
-              <li key={t.id} className="settings-dict-item">
-                <strong>{t.code}</strong>
-                <span>
-                  {t.labelZh}
-                  {t.labelEn ? ` · ${t.labelEn}` : ""}
-                </span>
-              </li>
+              <TradeTermEditForm key={t.id} term={t} />
             ))}
           </ul>
         )}
+        <TradeTermAddForm />
       </section>
 
       <section className="party-section">

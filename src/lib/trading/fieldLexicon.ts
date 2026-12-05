@@ -1,25 +1,15 @@
 /**
  * Historical distinct values per field — used as dropdown options + AI mapping hints.
+ * tradeLocations: fixed 国内／香港／海外 only.
+ * paymentMethods: TradeTermDict codes (defaults below; DB overrides via loadFieldLexicon).
  */
 
-export const TRADE_LOCATION_PRESETS = [
-  "深圳",
-  "香港",
-  "上海",
-  "广州",
-  "北京",
-  "新加坡",
-  "海外",
-] as const;
+import { TRADE_LOCATION_OPTIONS } from "./tradeLocations";
+import { DEFAULT_PAYMENT_METHOD_CODES } from "./settingsTradeTerms";
 
-export const PAYMENT_METHOD_PRESETS = [
-  "TT",
-  "LC",
-  "现金",
-  "USDT",
-  "支付宝",
-  "微信",
-] as const;
+export const TRADE_LOCATION_PRESETS = TRADE_LOCATION_OPTIONS;
+
+export const PAYMENT_METHOD_PRESETS = DEFAULT_PAYMENT_METHOD_CODES;
 
 export type FieldLexicon = {
   brands: string[];
@@ -48,10 +38,20 @@ function uniqSorted(values: Iterable<string | null | undefined>): string[] {
   return [...set].sort((a, b) => a.localeCompare(b, "zh-Hans"));
 }
 
+/**
+ * Merge historical brand/model/nic into lexicon.
+ * Locations stay fixed; payment methods stay as provided on `base`
+ * (TradeTermDict), not expanded with free-text history.
+ */
 export function mergeFieldLexicon(
   base: FieldLexicon,
   historical: Partial<FieldLexicon>,
 ): FieldLexicon {
+  const paymentMethods =
+    (base.paymentMethods?.length ?? 0) > 0
+      ? [...base.paymentMethods]
+      : [...PAYMENT_METHOD_PRESETS];
+
   return {
     brands: uniqSorted([...(base.brands ?? []), ...(historical.brands ?? [])]),
     models: uniqSorted([...(base.models ?? []), ...(historical.models ?? [])]),
@@ -59,16 +59,8 @@ export function mergeFieldLexicon(
       ...(base.nicLabels ?? []),
       ...(historical.nicLabels ?? []),
     ]),
-    tradeLocations: uniqSorted([
-      ...TRADE_LOCATION_PRESETS,
-      ...(base.tradeLocations ?? []),
-      ...(historical.tradeLocations ?? []),
-    ]),
-    paymentMethods: uniqSorted([
-      ...PAYMENT_METHOD_PRESETS,
-      ...(base.paymentMethods ?? []),
-      ...(historical.paymentMethods ?? []),
-    ]),
+    tradeLocations: [...TRADE_LOCATION_PRESETS],
+    paymentMethods,
   };
 }
 
