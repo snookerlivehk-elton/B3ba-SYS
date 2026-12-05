@@ -6,7 +6,10 @@ import {
   extractTradeLocationsFromText,
   normalizeTradeLocations,
 } from "@/lib/trading/tradeLocations";
-import { mapLegacyPaymentMethods } from "@/lib/trading/settingsTradeTerms";
+import {
+  extractPaymentMethodsFromText,
+  mapLegacyPaymentMethods,
+} from "@/lib/trading/settingsTradeTerms";
 
 export type IntakeKind = "supply" | "customer";
 
@@ -76,6 +79,29 @@ function normalizeMemoryLabel(raw: string | null): string | null {
   return t;
 }
 
+/** Pull `品牌=…` / `型号：…` style values from paste lines. */
+function extractLabeledValue(
+  text: string,
+  labels: string[],
+): string | null {
+  for (const label of labels) {
+    const re = new RegExp(
+      `${label}\\s*[=:：]\\s*([^\\n\\r,，;；]+)`,
+      "i",
+    );
+    const m = text.match(re);
+    if (m?.[1]) {
+      const v = m[1].trim();
+      if (v) return v;
+    }
+  }
+  return null;
+}
+
+function uniqCodes(values: string[]): string[] {
+  return mapLegacyPaymentMethods(values);
+}
+
 /** Deterministic lexicon mapping when OpenRouter is unavailable. */
 export function mapIntakeWithLexicon(
   rawText: string,
@@ -90,8 +116,19 @@ export function mapIntakeWithLexicon(
         : null,
   );
 
-  const brand = pickLexiconMatch(text, lexicon.brands);
-  const model = pickLexiconMatch(text, lexicon.models);
+  const labeledBrand = extractLabeledValue(text, ["品牌", "brand"]);
+  const labeledModel = extractLabeledValue(text, ["型号", "型號", "model"]);
+  const labeledMemory = extractLabeledValue(text, [
+    "内存",
+    "內存",
+    "记忆体",
+    "記憶體",
+    "memory",
+  ]);
+
+  const brand = pickLexiconMatch(text, lexicon.brands) ?? labeledBrand;
+  const model = pickLexiconMatch(text, lexicon.models) ?? labeledModel;
+
   const memoryOptions = [
     ...lexicon.nicLabels,
     ...lexicon.nicLabels.flatMap((v) => {
@@ -106,34 +143,55 @@ export function mapIntakeWithLexicon(
     "T3",
     "T4",
   ];
-  const nicLabel = normalizeMemoryLabel(pickLexiconMatch(text, memoryOptions));
-  const tradeLocations = extractTradeLocationsFromText(text);
-  const paymentMethods = mapLegacyPaymentMethods(
-    pickAllLexiconMatches(text, lexicon.paymentMethods),
+  const nicLabel = normalizeMemoryLabel(
+    pickLexiconMatch(text, memoryOptions) ?? labeledMemory,
   );
+  const tradeLocations = extractTradeLocationsFromText(text);
+  const paymentMethods = uniqCodes([
+    ...pickAllLexiconMatches(text, lexicon.paymentMethods),
+    ...extractPaymentMethodsFromText(text, lexicon.paymentMethods),
+  ]);
 
-  let currency: string | null = null;
-  for (const code of ["USDT", "HKD", "USD", "CNY"]) {
-    if (new RegExp(`\\b${code}\\b`, "i").test(text) || text.includes(code)) {
-      currency = code;
-      break;
+  let currency: string | null = extractLabeledValue(text, [
+    "货币",
+    "貨幣",
+    "币种",
+    "幣種",
+    "currency",
+  ]);
+  if (currency) {
+    currency = currency.toUpperCase().replace(/[^A-Z]/g, "") || currency;
+  }
+  if (!currency) {
+    for (const code of ["USDT", "HKD", "USD", "CNY"]) {
+      if (new RegExp(`\\b${code}\\b`, "i").test(text) || text.includes(code)) {
+        currency = code;
+        break;
+      }
     }
   }
 
-  const qtyMatch = text.match(
-    /(?:数量|數量|qty|数量可用|可售)\s*[:：]?\s*(\d+(?:\.\d+)?)/i,
-  );
-  const moqMatch = text.match(/MOQ\s*[:：]?\s*(\d+(?:\.\d+)?)/i);
+  const qtyMatch =
+    text.match(
+      /(?:数量|數量|qty|数量可用|可售)\s*[=:：]?\s*(\d+(?:\.\d+)?)/i,
+    ) ||
+    text.match(/(?:^|\n)\s*(\d+)\s*\+\s*(?:\n|$)/m);
+  const moqMatch =
+    text.match(/MOQ\s*[=:：]?\s*(\d+(?:\.\d+)?)/i) ||
+    text.match(/Mow\s*[=:：]?\s*(\d+(?:\.\d+)?)/i) ||
+    text.match(/(?:起订|起訂|MOQ)\s*[=:：]?\s*(\d+(?:\.\d+)?)/i);
   const quoteRangeMatch = text.match(
-    /(?:原单价|原單價|报价|報價|单价|單價|quote)\s*[:：]?\s*(\d+(?:\.\d+)?)\s*[-–~～至到]+\s*(\d+(?:\.\d+)?)/i,
+    /(?:原单价|原單價|报价|報價|单价|單價|quote)\s*[=:：]?\s*(\d+(?:\.\d+)?)\s*[-–~～至到]+\s*(\d+(?:\.\d+)?)/i,
   );
   const quoteMatch = text.match(
-    /(?:原单价|原單價|报价|報價|单价|單價|quote)\s*[:：]?\s*(\d+(?:\.\d+)?)/i,
+    /(?:原单价|原單價|报价|報價|单价|單價|quote)\s*[=:：]?\s*(\d+(?:\.\d+)?)/i,
   );
   const costRangeMatch = text.match(
-    /(?:成本|cost)\s*[:：]?\s*(\d+(?:\.\d+)?)\s*[-–~～至到]+\s*(\d+(?:\.\d+)?)/i,
+    /(?:成本價|成本价|成本|cost)\s*[=:：]?\s*(\d+(?:\.\d+)?)\s*[-–~～至到]+\s*(\d+(?:\.\d+)?)/i,
   );
-  const costMatch = text.match(/(?:成本|cost)\s*[:：]?\s*(\d+(?:\.\d+)?)/i);
+  const costMatch = text.match(
+    /(?:成本價|成本价|成本|cost)\s*[=:：]?\s*(\d+(?:\.\d+)?)/i,
+  );
 
   const offlineCollect =
     /可代收|线下收款|線下收款|offline\s*collect/i.test(text)
@@ -141,6 +199,14 @@ export function mapIntakeWithLexicon(
       : /不可代收|线上收款|線上收款/i.test(text)
         ? false
         : null;
+
+  let remarks: string | null = null;
+  const remarksMatch = text.match(
+    /(?:备注|備註|模版备注|模版備註|remarks?|note)\s*[=:：]\s*([\s\S]+)/i,
+  );
+  if (remarksMatch?.[1]) {
+    remarks = remarksMatch[1].trim() || null;
+  }
 
   return {
     packageTag,
@@ -165,7 +231,7 @@ export function mapIntakeWithLexicon(
         : null,
     costMax: costRangeMatch ? Number(costRangeMatch[2]) : null,
     offlineCollect,
-    templateNote: null,
+    templateNote: remarks,
   };
 }
 
@@ -180,37 +246,51 @@ function lexiconPromptBlock(lexicon: FieldLexicon): string {
   ].join("\n");
 }
 
-function normalizeSuggestion(raw: Record<string, unknown>): IntakeFillSuggestion {
-  const asStr = (v: unknown) => {
-    if (v == null) return null;
-    const s = String(v).trim();
-    return s || null;
-  };
-  const asNum = (v: unknown) => {
-    if (v == null || v === "") return null;
-    const n = Number(v);
-    return Number.isFinite(n) ? n : null;
-  };
-  const asList = (v: unknown): string[] => {
-    if (Array.isArray(v)) {
-      return v.map((x) => String(x).trim()).filter(Boolean);
-    }
-    if (typeof v === "string" && v.trim()) {
-      return v
-        .split(/[,，;/|]+/)
-        .map((s) => s.trim())
-        .filter(Boolean);
-    }
-    return [];
-  };
+function asStr(v: unknown): string | null {
+  if (v == null) return null;
+  const s = String(v).trim();
+  return s || null;
+}
+
+function asNum(v: unknown): number | null {
+  if (v == null || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+function asList(v: unknown): string[] {
+  if (Array.isArray(v)) {
+    return v.map((x) => String(x).trim()).filter(Boolean);
+  }
+  if (typeof v === "string" && v.trim()) {
+    return v
+      .split(/[,，;/|]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
+function normalizeSuggestion(
+  raw: Record<string, unknown>,
+  lexicon?: FieldLexicon,
+  rawText?: string,
+): IntakeFillSuggestion {
   const offline = raw.offlineCollect;
+  const fromModel = mapLegacyPaymentMethods(asList(raw.paymentMethods));
+  const fromText = rawText
+    ? extractPaymentMethodsFromText(
+        rawText,
+        lexicon?.paymentMethods ?? undefined,
+      )
+    : [];
   return {
     packageTag: parsePackageTag(raw.packageTag),
     brand: asStr(raw.brand),
     model: asStr(raw.model),
     nicLabel: normalizeMemoryLabel(asStr(raw.nicLabel)),
     tradeLocations: normalizeTradeLocations(asList(raw.tradeLocations)),
-    paymentMethods: mapLegacyPaymentMethods(asList(raw.paymentMethods)),
+    paymentMethods: uniqCodes([...fromModel, ...fromText]),
     currency: asStr(raw.currency),
     quantityAvailable: asNum(raw.quantityAvailable),
     moq: asNum(raw.moq),
@@ -227,6 +307,46 @@ function normalizeSuggestion(raw: Record<string, unknown>): IntakeFillSuggestion
               String(offline).trim().toLowerCase(),
             ),
     templateNote: asStr(raw.templateNote),
+  };
+}
+
+/** Prefer AI fields; fill gaps from lexicon fallback (esp. multi-select). */
+export function mergeIntakeSuggestions(
+  primary: IntakeFillSuggestion,
+  fallback: IntakeFillSuggestion,
+): IntakeFillSuggestion {
+  const pickStr = (a?: string | null, b?: string | null) =>
+    a != null && String(a).trim() !== "" ? a : (b ?? null);
+  const pickNum = (a?: number | null, b?: number | null) =>
+    a != null && Number.isFinite(a) ? a : (b ?? null);
+  const pickList = (a?: string[], b?: string[]) =>
+    a && a.length > 0 ? a : (b ?? []);
+
+  return {
+    packageTag: primary.packageTag ?? fallback.packageTag ?? null,
+    brand: pickStr(primary.brand, fallback.brand),
+    model: pickStr(primary.model, fallback.model),
+    nicLabel: pickStr(primary.nicLabel, fallback.nicLabel),
+    tradeLocations: pickList(primary.tradeLocations, fallback.tradeLocations),
+    paymentMethods: uniqCodes([
+      ...(primary.paymentMethods ?? []),
+      ...(fallback.paymentMethods ?? []),
+    ]),
+    currency: pickStr(primary.currency, fallback.currency),
+    quantityAvailable: pickNum(
+      primary.quantityAvailable,
+      fallback.quantityAvailable,
+    ),
+    moq: pickNum(primary.moq, fallback.moq),
+    costMin: pickNum(primary.costMin, fallback.costMin),
+    costMax: pickNum(primary.costMax, fallback.costMax),
+    quoteMin: pickNum(primary.quoteMin, fallback.quoteMin),
+    quoteMax: pickNum(primary.quoteMax, fallback.quoteMax),
+    offlineCollect:
+      primary.offlineCollect != null
+        ? primary.offlineCollect
+        : (fallback.offlineCollect ?? null),
+    templateNote: pickStr(primary.templateNote, fallback.templateNote),
   };
 }
 
@@ -354,7 +474,10 @@ export async function fillIntakeFromText(args: {
     }
 
     return {
-      suggestion: normalizeSuggestion(parsed),
+      suggestion: mergeIntakeSuggestions(
+        normalizeSuggestion(parsed, args.lexicon, raw),
+        fallback,
+      ),
       notes: ["已用 AI + 历史字段词表解析，请核对后保存"],
       model,
       skipped: false,

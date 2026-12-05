@@ -2,6 +2,10 @@
 
 import { useState, useTransition } from "react";
 import { parseIntakeTextAction } from "@/app/actions/intake";
+import {
+  matchMultiSelectValues,
+  titleAfterIntakeApply,
+} from "@/lib/ai/applyIntakeSuggestion";
 import type { IntakeFillSuggestion, IntakeKind } from "@/lib/ai/intakeFill";
 
 function setInputValue(name: string, value: string) {
@@ -12,6 +16,67 @@ function setInputValue(name: string, value: string) {
   el.value = value;
   el.dispatchEvent(new Event("input", { bubbles: true }));
   el.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+function readFormSnapshot(form: HTMLFormElement) {
+  const get = (name: string) => {
+    const el = form.querySelector<
+      HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+    >(`[name="${name}"]`);
+    return el?.value?.trim() || null;
+  };
+  const getNum = (name: string) => {
+    const raw = get(name);
+    if (raw == null || raw === "") return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : null;
+  };
+  const getChecks = (name: string) =>
+    [
+      ...form.querySelectorAll<HTMLInputElement>(
+        `input[type="checkbox"][name="${name}"]:checked`,
+      ),
+    ].map((b) => b.value);
+
+  return {
+    packageTag: get("packageTag"),
+    brand: get("brand"),
+    model: get("model"),
+    nicLabel: get("nicLabel"),
+    tradeLocations: getChecks("tradeLocations"),
+    quoteMin: getNum("quoteMin"),
+    quoteMax: getNum("quoteMax"),
+    currency: get("currency"),
+  };
+}
+
+function applyMultiSelect(
+  form: HTMLFormElement,
+  field: "tradeLocations" | "paymentMethods",
+  values: string[],
+) {
+  if (!values.length) return;
+  const boxes = [
+    ...form.querySelectorAll<HTMLInputElement>(
+      `input[type="checkbox"][name="${field}"]`,
+    ),
+  ];
+  const options = boxes.map((b) => b.value);
+  const { matched, unmatched } = matchMultiSelectValues(values, options);
+  const matchedSet = new Set(matched);
+
+  for (const box of boxes) {
+    const on = matchedSet.has(box.value);
+    if (box.checked !== on) {
+      box.checked = on;
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+      box.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  }
+
+  if (unmatched.length) {
+    setInputValue(`${field}Custom`, unmatched.join("、"));
+  }
 }
 
 function applySuggestion(suggestion: IntakeFillSuggestion) {
@@ -54,25 +119,12 @@ function applySuggestion(suggestion: IntakeFillSuggestion) {
     }
   }
 
-  for (const [field, values] of [
-    ["tradeLocations", suggestion.tradeLocations ?? []],
-    ["paymentMethods", suggestion.paymentMethods ?? []],
-  ] as const) {
-    if (!values.length) continue;
-    const boxes = form.querySelectorAll<HTMLInputElement>(
-      `input[type="checkbox"][name="${field}"]`,
-    );
-    const matched = new Set<string>();
-    boxes.forEach((box) => {
-      const on = values.includes(box.value);
-      box.checked = on;
-      if (on) matched.add(box.value);
-    });
-    const custom = values.filter((v) => !matched.has(v));
-    if (custom.length) {
-      setInputValue(`${field}Custom`, custom.join("、"));
-    }
-  }
+  applyMultiSelect(form, "tradeLocations", suggestion.tradeLocations ?? []);
+  applyMultiSelect(form, "paymentMethods", suggestion.paymentMethods ?? []);
+
+  // Same title builder as create/update actions — refresh after DOM patch.
+  const title = titleAfterIntakeApply(suggestion, readFormSnapshot(form));
+  if (title) setInputValue("title", title);
 }
 
 /** Optional AI intake — maps text via historical field lexicon (+ OpenRouter when set). */
