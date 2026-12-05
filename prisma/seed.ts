@@ -5,6 +5,7 @@ import {
   SupplyStatus,
 } from "@prisma/client";
 import { hashSync } from "bcryptjs";
+import { DEFAULT_DOC_TEMPLATES } from "../src/lib/trading/docTemplates";
 
 const prisma = new PrismaClient();
 
@@ -568,6 +569,29 @@ async function main() {
     isIncomplete: true,
   });
 
+  for (const t of DEFAULT_DOC_TEMPLATES) {
+    await prisma.docTemplate.upsert({
+      where: { code: t.code },
+      update: {
+        nameZh: t.nameZh,
+        description: t.description,
+        systemPrompt: t.systemPrompt,
+        outlineHint: t.outlineHint,
+        sortOrder: t.sortOrder,
+        isActive: true,
+      },
+      create: {
+        code: t.code,
+        nameZh: t.nameZh,
+        description: t.description,
+        systemPrompt: t.systemPrompt,
+        outlineHint: t.outlineHint,
+        sortOrder: t.sortOrder,
+        isActive: true,
+      },
+    });
+  }
+
   console.log("Seeded supplies:", {
     hot: supplyHot.title,
     incomplete: supplyIncomplete.id,
@@ -576,6 +600,10 @@ async function main() {
     real: customerReal.title,
     incomplete: customerIncomplete.id,
   });
+  console.log(
+    "Seeded doc templates:",
+    DEFAULT_DOC_TEMPLATES.map((t) => t.code).join(", "),
+  );
   console.log("Demo password for all seed users:", DEMO_PASSWORD);
   console.log("Currencies: CNY, HKD, USD, USDT");
   console.log(

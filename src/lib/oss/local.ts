@@ -71,3 +71,14 @@ export function buildStorageKey(args: {
   const safeName = args.fileName.replace(/[^\w.\-()\u4e00-\u9fff]+/g, "_").slice(0, 120);
   return `${args.subjectType.toLowerCase()}/${args.subjectId}/${Date.now()}-${randomUUID().slice(0, 8)}-${safeName}`;
 }
+
+/** Blob key for AI 文件生成 PDF exports. */
+export function buildDocGenStorageKey(args: {
+  draftId: string;
+  fileName: string;
+}): string {
+  const safeName = args.fileName
+    .replace(/[^\w.\-()\u4e00-\u9fff]+/g, "_")
+    .slice(0, 120);
+  return `doc-gen/${args.draftId}/${Date.now()}-${randomUUID().slice(0, 8)}-${safeName}`;
+}

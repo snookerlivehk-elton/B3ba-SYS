@@ -132,6 +132,9 @@ model User {
   reminderTodos   ReminderTodo[]           @relation("ReminderCreator")
   createdDeals    Deal[]                   @relation("DealCreator")
   dealUpdateLogs  DealUpdateLog[]          @relation("DealLogActor")
+  docDraftsCreated   DocDraft[]            @relation("DocDraftCreator")
+  docVersionsCreated DocDraftVersion[]     @relation("DocVersionAuthor")
+  docTemplatesUpdated DocTemplate[]        @relation("DocTemplateUpdater")
 }
 
 model SpecCategory {
@@ -754,4 +757,111 @@ model SupplyClientReport {
   createdBy   User        @relation("ReportAuthor", fields: [createdById], references: [id])
 
   @@index([supplyOfferId, createdAt])
+}
+
+/// AI 文件生成：草稿／定稿状态
+enum DocDraftStatus {
+  DRAFT
+  FINAL
+}
+
+/// 草稿版本种类
+enum DocVersionKind {
+  INITIAL
+  REVISION
+  FINAL
+  MANUAL
+}
+
+/// 可编辑文件种类／范本（system prompt + outline）
+model DocTemplate {
+  id           String   @id @default(uuid())
+  /// Stable code e.g. quote_letter
+  code         String   @unique
+  nameZh       String
+  description  String?
+  /// Instructions for the text-model slot
+  systemPrompt String
+  /// Optional outline shown in UI
+  outlineHint  String?
+  isActive     Boolean  @default(true)
+  sortOrder    Int      @default(0)
+  updatedById  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  updatedBy     User?             @relation("DocTemplateUpdater", fields: [updatedById], references: [id])
+  drafts        DocDraft[]
+  skillExamples DocSkillExample[]
+
+  @@index([isActive, sortOrder])
+}
+
+/// 一次文件生成会话（草稿 → 多轮改稿 → 定稿）
+model DocDraft {
+  id              String         @id @default(uuid())
+  templateId      String
+  title           String?
+  status          DocDraftStatus @default(DRAFT)
+  briefText       String         @default("")
+  ocrText         String?
+  /// Latest body (mirrors newest version)
+  bodyText        String         @default("")
+  finalBodyText   String?
+  finalizedAt     DateTime?
+  pdfStorageKey   String?
+  pdfFileUrl      String?
+  pdfFileName     String?
+  pdfSizeBytes    Int?
+  pdfGeneratedAt  DateTime?
+  createdByUserId String
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  template  DocTemplate       @relation(fields: [templateId], references: [id])
+  createdBy User              @relation("DocDraftCreator", fields: [createdByUserId], references: [id])
+  versions  DocDraftVersion[]
+
+  @@index([createdByUserId, updatedAt])
+  @@index([templateId, status])
+  @@index([status, updatedAt])
+}
+
+/// 草稿版本历史（初稿／改稿／定稿／手改）
+model DocDraftVersion {
+  id          String         @id @default(uuid())
+  draftId     String
+  revision    Int
+  kind        DocVersionKind
+  bodyText    String
+  /// User revise instruction (REVISION)
+  instruction String?
+  model       String?
+  meta        Json?
+  createdById String
+  createdAt   DateTime       @default(now())
+
+  draft     DocDraft @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  createdBy User     @relation("DocVersionAuthor", fields: [createdById], references: [id])
+
+  @@unique([draftId, revision])
+  @@index([draftId, createdAt])
+  @@index([createdById])
+}
+
+/// P3 few-shot skill library stub（定稿样例；本期仅占位，默认不启用）
+model DocSkillExample {
+  id         String   @id @default(uuid())
+  templateId String?
+  title      String?
+  briefText  String?
+  bodyText   String
+  tags       String[] @default([])
+  isActive   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  template DocTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+
+  @@index([templateId, isActive])
 }

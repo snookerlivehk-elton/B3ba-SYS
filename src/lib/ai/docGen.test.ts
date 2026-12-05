@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildOfflineDraft,
+  generateDocumentDraft,
+  reviseDocumentDraft,
+} from "./docGen";
+
+describe("docGen", () => {
+  it("buildOfflineDraft includes brief and OCR", () => {
+    const text = buildOfflineDraft({
+      templateName: "报价函",
+      briefText: "8卡 H100，香港交货",
+      ocrText: "品牌：NVIDIA",
+      outlineHint: "抬头／规格／报价",
+    });
+    expect(text).toContain("报价函");
+    expect(text).toContain("8卡 H100");
+    expect(text).toContain("NVIDIA");
+    expect(text).toContain("抬头／规格／报价");
+  });
+
+  it("generateDocumentDraft degrades without OpenRouter key", async () => {
+    const prev = process.env.OPENROUTER_API_KEY;
+    delete process.env.OPENROUTER_API_KEY;
+    const result = await generateDocumentDraft({
+      systemPrompt: "Write a short quote letter.",
+      templateName: "报价函",
+      briefText: "现货 4 卡，国内交货",
+    });
+    expect(result.skipped).toBe(true);
+    expect(result.skipReason).toBe("no_openrouter");
+    expect(result.text).toContain("现货 4 卡");
+    if (prev !== undefined) process.env.OPENROUTER_API_KEY = prev;
+  });
+
+  it("generateDocumentDraft handles empty brief", async () => {
+    const result = await generateDocumentDraft({
+      systemPrompt: "x",
+      templateName: "介绍",
+      briefText: "  ",
+    });
+    expect(result.skipped).toBe(true);
+    expect(result.skipReason).toBe("empty");
+  });
+
+  it("reviseDocumentDraft degrades without key", async () => {
+    const prev = process.env.OPENROUTER_API_KEY;
+    delete process.env.OPENROUTER_API_KEY;
+    const result = await reviseDocumentDraft({
+      systemPrompt: "Revise carefully.",
+      templateName: "报价函",
+      currentText: "原文草稿",
+      instruction: "改成更正式",
+    });
+    expect(result.skipped).toBe(true);
+    expect(result.text).toContain("原文草稿");
+    expect(result.text).toContain("改成更正式");
+    if (prev !== undefined) process.env.OPENROUTER_API_KEY = prev;
+  });
+
+  it("reviseDocumentDraft requires instruction", async () => {
+    const result = await reviseDocumentDraft({
+      systemPrompt: "x",
+      templateName: "报价函",
+      currentText: "草稿",
+      instruction: "  ",
+    });
+    expect(result.skipped).toBe(true);
+    expect(result.skipReason).toBe("empty_instruction");
+    expect(result.text).toBe("草稿");
+  });
+});

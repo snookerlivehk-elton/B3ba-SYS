@@ -1,4 +1,4 @@
-export type OcrPurpose = "contract" | "spec" | "intake";
+export type OcrPurpose = "contract" | "spec" | "intake" | "document";
 
 export type OcrImagePart = {
   bytes: Buffer | Uint8Array;
@@ -59,6 +59,12 @@ export function ocrPromptForPurpose(purpose: OcrPurpose | undefined): string {
       return (
         "Extract all readable SPEC／BOM text from this document image. " +
         "Return plain text only, preserving line breaks and table-like structure. " +
+        "If unreadable, say so briefly."
+      );
+    case "document":
+      return (
+        "Extract all readable business document text from these images (letters, quotes, notes, emails). " +
+        "Return plain text only, preserving line breaks, numbers, and party names. " +
         "If unreadable, say so briefly."
       );
     case "contract":
