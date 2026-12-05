@@ -25,7 +25,7 @@ describe("specBomPdf", () => {
     expect(p).toMatch(/NotoSansSC-Regular\.otf$/);
     const font = fontkit.openSync(p);
     // Regression: DroidSansFallback lacked ASCII → tofu for VH / PN / digits.
-    for (const ch of "VH systems规格／BOM标题Party内存123金牌") {
+    for (const ch of "VH systems规格／BOM标题Party內存123金牌") {
       expect(
         font.hasGlyphForCodePoint(ch.codePointAt(0)!),
         `missing glyph for ${JSON.stringify(ch)} in ${p}`,
@@ -50,6 +50,7 @@ describe("specBomPdf", () => {
       tradeLocations: ["香港", "国内"],
       brand: "Dell",
       model: "R760",
+      nicLabel: "3T",
       quantityAvailable: 8,
       moq: 1,
       paymentMethods: ["TT"],
@@ -64,6 +65,7 @@ describe("specBomPdf", () => {
     expect(byLabel["交易地点"]).toBe("香港、国内");
     expect(byLabel["品牌"]).toBe("Dell");
     expect(byLabel["型号"]).toBe("R760");
+    expect(byLabel["內存"]).toBe("3T");
     expect(byLabel["可售数量"]).toBe("8");
     expect(byLabel["MOQ"]).toBe("1");
     expect(byLabel["付款方式"]).toBe("TT");
@@ -71,6 +73,9 @@ describe("specBomPdf", () => {
     expect(byLabel["原单价（万）"]).toBe("16 – 18 万");
     expect(byLabel["可代收"]).toBe("是");
     expect(byLabel["模版备注"]).toBe("模版备注正文");
+    // 內存 sits directly under 型号
+    const labels = lines.map((l) => l.label);
+    expect(labels.indexOf("內存")).toBe(labels.indexOf("型号") + 1);
   });
 
   it("formats single quote without range", () => {
@@ -101,6 +106,7 @@ describe("specBomPdf", () => {
         tradeLocations: ["香港"],
         brand: "Dell",
         model: "R760",
+        nicLabel: "4T",
         quantityAvailable: 4,
         moq: 1,
         paymentMethods: ["TT", "LC"],
