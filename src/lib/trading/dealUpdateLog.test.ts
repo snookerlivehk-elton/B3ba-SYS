@@ -88,17 +88,17 @@ describe("dealUpdateLog planners", () => {
     expect(log.diff).toMatchObject({ from: "CONTINUE", to: "TERMINATED" });
   });
 
-  it("plans synced linked notes for supply + each customer", () => {
+  it("plans synced linked notes for supply + one customer line", () => {
     const rows = planSyncedLinkedNotes({
       dealId: "d1",
       supplyOfferId: "s1",
-      customerLeadIds: ["c1", "c2"],
+      customerLeadIds: ["c1"],
       actorUserId: "u1",
       actorDisplayName: "A",
       body: "同步内容",
       titleTag: "货方预备中",
     });
-    expect(rows).toHaveLength(3);
+    expect(rows).toHaveLength(2);
     expect(rows[0]).toMatchObject({
       subjectType: "SUPPLY_OFFER",
       supplyOfferId: "s1",
@@ -108,7 +108,6 @@ describe("dealUpdateLog planners", () => {
       body: "同步内容",
     });
     expect(rows[1].customerLeadId).toBe("c1");
-    expect(rows[2].customerLeadId).toBe("c2");
     expect(formatSyncedDealNoteTitle({ actorDisplayName: "A" })).toBe(
       "洽谈 · A",
     );

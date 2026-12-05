@@ -39,7 +39,7 @@ export function DealNoteComposerFields({
       {showSync ? (
         <label className="field field--check">
           <input type="checkbox" name="syncToLinked" defaultChecked />
-          <span className="field__label">同步到关联货／客</span>
+          <span className="field__label">同步到关联货／本客源</span>
         </label>
       ) : null}
     </div>

@@ -518,7 +518,7 @@ model AttachmentTextVersion {
   @@index([createdById])
 }
 
-/// 洽談（Deal）：一貨 × 一或多客
+/// 洽談（Deal）：一貨 × 一客（每位客源各一獨立 deal line；群組廣播後期）
 model Deal {
   id              String     @id @default(uuid())
   supplyOfferId   String
@@ -539,6 +539,7 @@ model Deal {
   @@index([lastTimelineAt])
 }
 
+/// 一 Deal 對應一客源（建立時多選客源會拆成多條 Deal）
 model DealParticipant {
   id             String   @id @default(uuid())
   dealId         String
@@ -548,9 +549,9 @@ model DealParticipant {
   deal         Deal         @relation(fields: [dealId], references: [id], onDelete: Cascade)
   customerLead CustomerLead @relation(fields: [customerLeadId], references: [id], onDelete: Cascade)
 
-  @@unique([dealId, customerLeadId])
+  /// One Deal = one customer line
+  @@unique([dealId])
   @@index([customerLeadId])
-  @@index([dealId])
 }
 
 /// Deal 時間軸（獨立於貨／客 TradingTimelineEntry）

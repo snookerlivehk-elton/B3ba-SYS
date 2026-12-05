@@ -63,6 +63,10 @@ function revalidateDealPaths(args: {
   }
 }
 
+/**
+ * Create one Deal line per selected customer (1 supply × 1 customer each).
+ * Redirects to the single deal, or to the supply／customer hub when N > 1.
+ */
 export async function createDealAction(
   _prev: DealActionState,
   formData: FormData,
@@ -77,6 +81,7 @@ export async function createDealAction(
 
   const supplyOfferId = String(formData.get("supplyOfferId") || "").trim();
   const customerLeadIds = uniqueIds(formData.getAll("customerLeadIds").map(String));
+  const fromCustomerId = String(formData.get("fromCustomerId") || "").trim();
 
   if (!supplyOfferId) return formError("请选择货源");
   if (customerLeadIds.length === 0) return formError("请至少选择一位客源");
@@ -97,43 +102,58 @@ export async function createDealAction(
 
   const actor = actorDisplayName(ctx);
   const supplyLabel = supplyDisplayLabel(supply);
-  const customerLabels = customerLeadIds.map((id) => {
-    const c = customers.find((row) => row.id === id)!;
-    return customerDisplayLabel(c);
-  });
+  const customerById = new Map(
+    customers.map((c) => [c.id, customerDisplayLabel(c)] as const),
+  );
 
-  const deal = await prisma.$transaction(async (tx) => {
-    const created = await tx.deal.create({
-      data: {
-        supplyOfferId,
-        status: "CONTINUE",
-        createdByUserId: ctx.userId,
-        participants: {
-          create: customerLeadIds.map((customerLeadId) => ({ customerLeadId })),
+  const createdIds = await prisma.$transaction(async (tx) => {
+    const ids: string[] = [];
+    for (const customerLeadId of customerLeadIds) {
+      const customerLabel = customerById.get(customerLeadId) || "无标题客源";
+      const created = await tx.deal.create({
+        data: {
+          supplyOfferId,
+          status: "CONTINUE",
+          createdByUserId: ctx.userId,
+          participants: {
+            create: { customerLeadId },
+          },
         },
-      },
+      });
+
+      await appendDealUpdateLog(
+        planDealCreatedLog({
+          dealId: created.id,
+          actorUserId: ctx.userId,
+          actorDisplayName: actor,
+          supplyLabel,
+          customerLabels: [customerLabel],
+        }),
+        tx,
+      );
+
+      ids.push(created.id);
+    }
+    return ids;
+  });
+
+  for (const dealId of createdIds) {
+    revalidateDealPaths({
+      dealId,
+      supplyOfferId,
+      customerLeadIds,
     });
+  }
 
-    await appendDealUpdateLog(
-      planDealCreatedLog({
-        dealId: created.id,
-        actorUserId: ctx.userId,
-        actorDisplayName: actor,
-        supplyLabel,
-        customerLabels,
-      }),
-      tx,
-    );
+  if (createdIds.length === 1) {
+    redirect(`/deals/${createdIds[0]}`);
+  }
 
-    return created;
-  });
-
-  revalidateDealPaths({
-    dealId: deal.id,
-    supplyOfferId,
-    customerLeadIds,
-  });
-  redirect(`/deals/${deal.id}`);
+  // Hub: supply (or originating customer) lists per-customer deal cards
+  if (fromCustomerId) {
+    redirect(`/customers/${fromCustomerId}`);
+  }
+  redirect(`/supplies/${supplyOfferId}`);
 }
 
 export async function addDealNoteAction(
@@ -171,8 +191,14 @@ export async function addDealNoteAction(
   });
   if (!deal) return formError("找不到该洽谈");
 
+  const customerLeadId = deal.participants[0]?.customerLeadId;
+  if (!customerLeadId) {
+    return formError("该洽谈缺少客源，无法写日志");
+  }
+
   const actor = actorDisplayName(ctx);
-  const customerLeadIds = deal.participants.map((p) => p.customerLeadId);
+  // Per-customer line: sync only this supply + this one customer
+  const customerLeadIds = [customerLeadId];
 
   await prisma.$transaction(async (tx) => {
     await appendDealUpdateLog(
@@ -257,7 +283,8 @@ export async function updateDealStatusAction(
   }
 
   const actor = actorDisplayName(ctx);
-  const customerLeadIds = deal.participants.map((p) => p.customerLeadId);
+  const customerLeadId = deal.participants[0]?.customerLeadId;
+  const customerLeadIds = customerLeadId ? [customerLeadId] : [];
 
   await prisma.$transaction(async (tx) => {
     await tx.deal.update({

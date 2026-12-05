@@ -27,11 +27,14 @@ export function ActiveDealsSummary({
   newHref,
   canEdit,
   emptyHint,
+  /** When listing under a supply, emphasize per-customer cards. */
+  emphasize = "pair",
 }: {
   deals: ActiveDealSummaryItem[];
   newHref: string;
   canEdit: boolean;
   emptyHint?: string;
+  emphasize?: "pair" | "customer" | "supply";
 }) {
   return (
     <div className="deal-summary">
@@ -39,21 +42,34 @@ export function ActiveDealsSummary({
         <p className="muted">{emptyHint ?? "尚无进行中洽谈。"}</p>
       ) : (
         <ul className="party-list">
-          {deals.map((deal) => (
-            <li key={deal.id} className="deal-summary__item">
-              <Link href={`/deals/${deal.id}`} className="deal-summary__link">
-                <span className="deal-summary__title">
-                  {formatDealHeader({
-                    supplyLabel: deal.supplyLabel,
-                    customerLabels: deal.customerLabels,
-                  })}
-                </span>
-                <span className="deal-summary__meta">
-                  {DEAL_STATUS_LABELS[deal.status]} · {formatWhen(deal.updatedAt)}
-                </span>
-              </Link>
-            </li>
-          ))}
+          {deals.map((deal) => {
+            const customer = deal.customerLabels[0] || "（无客源）";
+            const title =
+              emphasize === "customer"
+                ? `客 · ${customer}`
+                : emphasize === "supply"
+                  ? `货 · ${deal.supplyLabel}`
+                  : formatDealHeader({
+                      supplyLabel: deal.supplyLabel,
+                      customerLabels: deal.customerLabels.slice(0, 1),
+                    });
+            return (
+              <li key={deal.id} className="deal-summary__item">
+                <Link href={`/deals/${deal.id}`} className="deal-summary__link">
+                  <span className="deal-summary__title">{title}</span>
+                  <span className="deal-summary__meta">
+                    {DEAL_STATUS_LABELS[deal.status]} ·{" "}
+                    {formatWhen(deal.updatedAt)}
+                    {emphasize === "customer"
+                      ? ` · 货 ${deal.supplyLabel}`
+                      : emphasize === "supply"
+                        ? ` · 客 ${customer}`
+                        : ""}
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       )}
 

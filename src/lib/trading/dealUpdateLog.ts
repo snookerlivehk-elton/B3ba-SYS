@@ -125,7 +125,8 @@ export function formatSyncedDealNoteTitle(args: {
 }
 
 /**
- * Plan TradingTimelineEntry copies for linked supply + each customer.
+ * Plan TradingTimelineEntry copies for linked supply + the deal's customer line(s).
+ * Per-customer Deals pass a single customerLeadId so sync stays scoped.
  * relatedEntityType/Id point back to the Deal.
  */
 export function planSyncedLinkedNotes(args: {
