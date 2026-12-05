@@ -1,6 +1,10 @@
 import type { CustomerLead, PackageTag, SupplyOffer } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import {
+  customerListStatusWhere,
+  supplyListStatusWhere,
+} from "@/lib/trading/activeStatusFilter";
+import {
   customerDisplayLabel,
   supplyDisplayLabel,
 } from "@/lib/trading/dealLabels";
@@ -143,16 +147,20 @@ export async function activeDealSupplyIdsForCustomer(
 export async function recommendCustomersForSupply(args: {
   supply: SupplyMatchRow;
   topN?: number;
-  /** Default true: skip ARCHIVED customers. */
+  /**
+   * Default true: same as list — skip 封存 (ARCHIVED).
+   * Pass false only for explicit「含封存／已售」matching.
+   */
   skipArchived?: boolean;
 }): Promise<MatchRecommendationItem[]> {
   const topN = args.topN ?? DEFAULT_MATCH_TOP_N;
   const skipArchived = args.skipArchived ?? true;
   const excludeIds = await activeDealCustomerIdsForSupply(args.supply.id);
+  const statusWhere = customerListStatusWhere(!skipArchived);
 
   const candidates = await prisma.customerLead.findMany({
     where: {
-      ...(skipArchived ? { status: { not: "ARCHIVED" } } : {}),
+      ...statusWhere,
       ...(excludeIds.size > 0 ? { id: { notIn: [...excludeIds] } } : {}),
     },
     select: CUSTOMER_MATCH_SELECT,
@@ -183,18 +191,20 @@ export async function recommendCustomersForSupply(args: {
 export async function recommendSuppliesForCustomer(args: {
   customer: CustomerMatchRow;
   topN?: number;
-  /** Default true: skip SOLD + CLOSED. */
+  /**
+   * Default true: same as list — skip 已售 (SOLD) + 封存 (CLOSED).
+   * Pass false only for explicit「含封存／已售」matching.
+   */
   skipSoldOrClosed?: boolean;
 }): Promise<MatchRecommendationItem[]> {
   const topN = args.topN ?? DEFAULT_MATCH_TOP_N;
   const skipSoldOrClosed = args.skipSoldOrClosed ?? true;
   const excludeIds = await activeDealSupplyIdsForCustomer(args.customer.id);
+  const statusWhere = supplyListStatusWhere(!skipSoldOrClosed);
 
   const candidates = await prisma.supplyOffer.findMany({
     where: {
-      ...(skipSoldOrClosed
-        ? { status: { in: ["CURRENT", "HOT"] } }
-        : {}),
+      ...statusWhere,
       ...(excludeIds.size > 0 ? { id: { notIn: [...excludeIds] } } : {}),
     },
     select: SUPPLY_MATCH_SELECT,

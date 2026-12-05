@@ -1,22 +1,44 @@
 import Link from "next/link";
+import { IncludeArchivedSoldToggle } from "@/components/IncludeArchivedSoldToggle";
 import { ShellPage } from "@/components/ShellPage";
 import { IncompleteBadge } from "@/components/supplies/IncompleteBadge";
 import { prisma } from "@/lib/db";
 import { requireTradingContext } from "@/lib/auth/require";
+import {
+  INCLUDE_ARCHIVED_SOLD_PARAM,
+  parseIncludeArchivedSold,
+  supplyListStatusWhere,
+} from "@/lib/trading/activeStatusFilter";
 import { canEditRecords } from "@/lib/trading/permissions";
 import { SUPPLY_STATUS_LABELS } from "@/lib/trading/statusLabels";
 
-export default async function SuppliesPage() {
+export default async function SuppliesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ includeArchivedSold?: string }>;
+}) {
   const ctx = await requireTradingContext();
   const canEdit = canEditRecords(ctx);
+  const sp = await searchParams;
+  const includeArchivedSold = parseIncludeArchivedSold(
+    sp.includeArchivedSold ?? sp[INCLUDE_ARCHIVED_SOLD_PARAM],
+  );
 
-  const offers = await prisma.supplyOffer.findMany({
-    orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }],
-    include: {
-      party: { select: { name: true } },
-      createdBy: { select: { name: true, email: true } },
-    },
-  });
+  const [offers, hiddenCount] = await Promise.all([
+    prisma.supplyOffer.findMany({
+      where: supplyListStatusWhere(includeArchivedSold),
+      orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }],
+      include: {
+        party: { select: { name: true } },
+        createdBy: { select: { name: true, email: true } },
+      },
+    }),
+    includeArchivedSold
+      ? Promise.resolve(0)
+      : prisma.supplyOffer.count({
+          where: { status: { in: ["SOLD", "CLOSED"] } },
+        }),
+  ]);
 
   const hot = offers.filter((o) => o.status === "HOT");
   const newest = offers;
@@ -27,11 +49,20 @@ export default async function SuppliesPage() {
       description="状态：在售／热门／已售／封存。必选 Party；Save Gate §5.2b；模版备注 ≠ 时间轴日志。"
     >
       <div className="party-toolbar">
-        <p className="party-toolbar__meta">
-          共 {offers.length} 笔
-          {hot.length > 0 ? ` · 热门 ${hot.length}` : ""}
-          {!canEdit ? " · 唯读" : ""}
-        </p>
+        <div className="party-toolbar__row">
+          <p className="party-toolbar__meta">
+            共 {offers.length} 笔
+            {hot.length > 0 ? ` · 热门 ${hot.length}` : ""}
+            {!includeArchivedSold && hiddenCount > 0
+              ? ` · 已隐藏封存／已售 ${hiddenCount}`
+              : ""}
+            {!canEdit ? " · 唯读" : ""}
+          </p>
+          <IncludeArchivedSoldToggle
+            pathname="/supplies"
+            includeArchivedSold={includeArchivedSold}
+          />
+        </div>
         {canEdit ? (
           <Link href="/supplies/new" className="btn-primary">
             ＋ 建立货源
@@ -40,7 +71,13 @@ export default async function SuppliesPage() {
       </div>
 
       {offers.length === 0 ? (
-        <p className="muted">尚无货源。请先建立 Party，再新增货源。</p>
+        <p className="muted">
+          {includeArchivedSold
+            ? "尚无货源。请先建立 Party，再新增货源。"
+            : hiddenCount > 0
+              ? "目前仅有封存／已售货源。打开「含封存／已售」可查看。"
+              : "尚无货源。请先建立 Party，再新增货源。"}
+        </p>
       ) : (
         <>
           {hot.length > 0 ? (
