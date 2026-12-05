@@ -5,6 +5,7 @@ import {
   addPartyNoteAction,
   type PartyActionState,
 } from "@/app/actions/party";
+import { NoteComposerFields } from "@/components/NoteComposerFields";
 
 const initial: PartyActionState = {};
 
@@ -27,7 +28,7 @@ export function PartyNoteForm({
   }
 
   return (
-    <form ref={formRef} action={formAction}>
+    <form ref={formRef} action={formAction} className="note-composer">
       <input type="hidden" name="partyId" value={partyId} />
       <label className="field">
         <span className="field__label">新增日志（NOTE）</span>
@@ -39,6 +40,7 @@ export function PartyNoteForm({
           className="field__control"
         />
       </label>
+      <NoteComposerFields showReminder={false} />
       {state.error ? <p className="form-msg--error">{state.error}</p> : null}
       <div className="party-actions">
         <button type="submit" disabled={pending} className="btn-primary">

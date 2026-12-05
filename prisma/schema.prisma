@@ -115,6 +115,7 @@ model User {
   contractTextsConfirmed ContractTextVersion[] @relation("ContractTextConfirmer")
   attachmentTextsCreated   AttachmentTextVersion[] @relation("AttachmentTextAuthor")
   attachmentTextsConfirmed AttachmentTextVersion[] @relation("AttachmentTextConfirmer")
+  reminderTodos   ReminderTodo[]           @relation("ReminderCreator")
 }
 
 model SpecCategory {
@@ -217,6 +218,7 @@ model CustomerLead {
   attachments     TradingAttachment[]
   contractTexts   ContractTextVersion[]
   attachmentTexts AttachmentTextVersion[]
+  reminderTodos   ReminderTodo[]
 
   @@index([status, updatedAt])
   @@index([partyId])
@@ -290,6 +292,7 @@ model SupplyOffer {
   attachments     TradingAttachment[]
   contractTexts   ContractTextVersion[]
   attachmentTexts AttachmentTextVersion[]
+  reminderTodos   ReminderTodo[]
 
   @@index([status, updatedAt])
   @@index([partyId])
@@ -346,6 +349,10 @@ model TradingTimelineEntry {
   visibility        TimelineVisibility @default(PUBLIC)
   title             String?
   body              String?
+  /// Optional short NOTE title tag（跟进／重要／预约／自定义）
+  titleTag          String?
+  /// When set on a NOTE, a ReminderTodo is created/updated for 待办
+  reminderDueAt     DateTime?
   /// Field-level diff / meta (e.g. { field: "templateNote", from, to })
   diff              Json?
   relatedEntityType String?
@@ -362,12 +369,40 @@ model TradingTimelineEntry {
   party        Party?              @relation(fields: [partyId], references: [id], onDelete: Cascade)
   actor        User                @relation("TimelineActor", fields: [actorUserId], references: [id])
   attachments  TradingAttachment[]
+  reminderTodo ReminderTodo?
 
   @@index([customerLeadId, createdAt])
   @@index([supplyOfferId, createdAt])
   @@index([partyId, createdAt])
   @@index([actorUserId, createdAt])
   @@index([eventType, createdAt])
+  @@index([reminderDueAt])
+}
+
+/// Manual follow-up reminder from a timeline NOTE（shown on 待办；no push in MVP）
+model ReminderTodo {
+  id              String    @id @default(uuid())
+  supplyOfferId   String?
+  customerLeadId  String?
+  timelineEntryId String?   @unique
+  titleTag        String?
+  title           String
+  body            String?
+  dueAt           DateTime
+  completedAt     DateTime?
+  createdByUserId String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  timelineEntry TradingTimelineEntry? @relation(fields: [timelineEntryId], references: [id], onDelete: SetNull)
+  supplyOffer   SupplyOffer?          @relation(fields: [supplyOfferId], references: [id], onDelete: Cascade)
+  customerLead  CustomerLead?         @relation(fields: [customerLeadId], references: [id], onDelete: Cascade)
+  createdBy     User                  @relation("ReminderCreator", fields: [createdByUserId], references: [id])
+
+  @@index([dueAt, completedAt])
+  @@index([supplyOfferId])
+  @@index([customerLeadId])
+  @@index([createdByUserId])
 }
 
 model TradingAttachment {

@@ -5,6 +5,7 @@ import {
   addCustomerNoteAction,
   type CustomerActionState,
 } from "@/app/actions/customer";
+import { NoteComposerFields } from "@/components/NoteComposerFields";
 
 const initial: CustomerActionState = {};
 
@@ -30,7 +31,7 @@ export function CustomerNoteForm({
   }
 
   return (
-    <form ref={formRef} action={formAction}>
+    <form ref={formRef} action={formAction} className="note-composer">
       <input type="hidden" name="customerLeadId" value={customerLeadId} />
       <label className="field">
         <span className="field__label">新增日志（NOTE）</span>
@@ -42,6 +43,7 @@ export function CustomerNoteForm({
           className="field__control"
         />
       </label>
+      <NoteComposerFields showReminder />
       {state.error ? <p className="form-msg--error">{state.error}</p> : null}
       <div className="party-actions">
         <button type="submit" disabled={pending} className="btn-primary">

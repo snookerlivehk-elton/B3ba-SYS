@@ -18,6 +18,11 @@ import {
 import { CUSTOMER_STATUS_LABELS } from "@/lib/trading/statusLabels";
 import { appendUpdateLog } from "@/lib/trading/appendUpdateLog";
 import {
+  resolveNoteTitleTagFromForm,
+  resolveReminderDueAtFromForm,
+} from "@/lib/trading/noteTitleTags";
+import { upsertReminderFromNote } from "@/lib/trading/reminderTodo";
+import {
   planCustomerCreatedLog,
   planCustomerFieldChangeLogs,
   planCustomerNoteLog,
@@ -251,6 +256,8 @@ export async function updateCustomerAction(
 
   revalidatePath("/customers");
   revalidatePath(`/customers/${customerLeadId}`);
+  revalidatePath(`/customers/${customerLeadId}/timeline`);
+  revalidatePath("/todos");
   return {
     ok: true,
     softMissing: gate.isIncomplete ? gate.missingFields : undefined,
@@ -278,20 +285,43 @@ export async function addCustomerNoteAction(
   if (!customerLeadId) return formError("缺少客源 id");
   if (!body) return formError("请输入日志内容");
 
+  const titleTag = resolveNoteTitleTagFromForm(formData);
+  const reminderDueAt = resolveReminderDueAtFromForm(formData);
+  const remindRaw = String(formData.get("remindInDays") || "").trim();
+  if (remindRaw && !reminderDueAt) {
+    return formError("提醒天数须为 1–365 的整数");
+  }
+
   const existing = await prisma.customerLead.findUnique({
     where: { id: customerLeadId },
   });
   if (!existing) return formError("找不到该客源");
 
-  await appendUpdateLog(
-    planCustomerNoteLog({
+  const actor = actorDisplayName(ctx);
+  const planned = planCustomerNoteLog({
+    customerLeadId,
+    actorUserId: ctx.userId,
+    actorDisplayName: actor,
+    body,
+    titleTag,
+    reminderDueAt,
+  });
+  const entry = await appendUpdateLog(planned);
+
+  if (reminderDueAt) {
+    await upsertReminderFromNote({
+      timelineEntryId: entry.id,
       customerLeadId,
-      actorUserId: ctx.userId,
-      actorDisplayName: actorDisplayName(ctx),
+      createdByUserId: ctx.userId,
+      titleTag,
+      title: planned.title ?? `提醒 · ${actor}`,
       body,
-    }),
-  );
+      dueAt: reminderDueAt,
+    });
+  }
 
   revalidatePath(`/customers/${customerLeadId}`);
+  revalidatePath(`/customers/${customerLeadId}/timeline`);
+  revalidatePath("/todos");
   return { ok: true };
 }

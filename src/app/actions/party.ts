@@ -16,6 +16,7 @@ import {
 } from "@/lib/trading/partyFields";
 import { PARTY_ROLE_LABELS } from "@/lib/trading/statusLabels";
 import { appendUpdateLog } from "@/lib/trading/appendUpdateLog";
+import { resolveNoteTitleTagFromForm } from "@/lib/trading/noteTitleTags";
 import {
   planPartyCreatedLog,
   planPartyFieldChangeLogs,
@@ -157,6 +158,7 @@ export async function updatePartyAction(
 
   revalidatePath("/parties");
   revalidatePath(`/parties/${partyId}`);
+  revalidatePath(`/parties/${partyId}/timeline`);
   return { ok: true };
 }
 
@@ -181,6 +183,8 @@ export async function addPartyNoteAction(
   if (!partyId) return formError("缺少 Party id");
   if (!body) return formError("请输入日志内容");
 
+  const titleTag = resolveNoteTitleTagFromForm(formData);
+
   const existing = await prisma.party.findUnique({ where: { id: partyId } });
   if (!existing) return formError("找不到该联络人");
 
@@ -190,9 +194,11 @@ export async function addPartyNoteAction(
       actorUserId: ctx.userId,
       actorDisplayName: actorDisplayName(ctx),
       body,
+      titleTag,
     }),
   );
 
   revalidatePath(`/parties/${partyId}`);
+  revalidatePath(`/parties/${partyId}/timeline`);
   return { ok: true };
 }

@@ -253,6 +253,168 @@ textarea.field__control {
   margin-top: 0.75rem;
 }
 
+.party-actions--row {
+  display: flex;
+  gap: 0.65rem;
+  align-items: stretch;
+}
+
+.party-actions--row .btn-primary,
+.party-actions--row .btn-secondary {
+  flex: 1;
+  width: auto;
+}
+
+.detail-view {
+  margin: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.detail-view__row {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid #eef1f5;
+}
+
+.detail-view__label {
+  margin: 0;
+  font-size: 0.78rem;
+  color: #5a6475;
+  font-weight: 600;
+}
+
+.detail-view__value {
+  margin: 0;
+  font-size: 0.98rem;
+  line-height: 1.4;
+  color: #1a1f2c;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.detail-view__link {
+  color: #1a1f2c;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.attach-summary__head,
+.timeline-preview__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  margin-bottom: 0.65rem;
+}
+
+.attach-summary__count,
+.timeline-preview__meta {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.attach-summary__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.attach-summary__item {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  background: #fff;
+  font-size: 0.9rem;
+}
+
+.attach-summary__name {
+  font-weight: 600;
+  word-break: break-word;
+}
+
+.attach-summary__kind {
+  color: #5a6475;
+  flex: 0 0 auto;
+  font-size: 0.8rem;
+}
+
+.attach-summary__more {
+  margin-top: 0.45rem;
+  font-size: 0.85rem;
+}
+
+.timeline-compose-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+  margin: 0 -0.85rem 1rem;
+  padding: 0.75rem 0.85rem 0.85rem;
+  background: linear-gradient(180deg, #fcfcfd 70%, rgba(252, 252, 253, 0.92) 100%);
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.timeline-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  margin-top: 0.85rem;
+}
+
+.timeline-pager__meta {
+  font-size: 0.85rem;
+  color: #5a6475;
+}
+
+.note-composer-extras {
+  display: grid;
+  gap: 0.65rem;
+  margin-bottom: 0.65rem;
+}
+
+.note-tag-fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.note-tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.note-tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.35rem;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid #d0d5dd;
+  border-radius: 10px;
+  background: #fff;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.note-tag-chip:has(input:checked) {
+  border-color: #2b3445;
+  background: #f3f5f8;
+  font-weight: 600;
+}
+
+.note-tag-chip input {
+  margin: 0;
+}
+
+
 /* Single primary CTA pages (e.g. create) may pin one bar to the thumb zone. */
 .party-sticky-actions {
   position: sticky;
@@ -609,6 +771,11 @@ textarea.field__control {
 .todo-chip--stale {
   background: #fff4e5;
   color: #9a3412;
+}
+
+.todo-chip--reminder {
+  background: #eef6ff;
+  color: #175cd3;
 }
 
 .contract-tabs {
