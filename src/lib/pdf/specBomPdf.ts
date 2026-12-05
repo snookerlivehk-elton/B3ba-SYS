@@ -1,4 +1,3 @@
-import PDFDocument from "pdfkit";
 import { accessSync, constants } from "fs";
 import path from "path";
 import type { SpecBomRow } from "@/lib/trading/specBom";
@@ -53,17 +52,23 @@ function formatGeneratedAt(d: Date): string {
   });
 }
 
+type PdfKitDocument = InstanceType<typeof import("pdfkit")>;
+
 /**
  * Server-generate SPEC／BOM PDF: VH systems header, title, party, PN/desc/qty table, full text.
+ *
+ * pdfkit is loaded only here (dynamic import) so Turbopack never evaluates it at
+ * module graph time for unrelated server actions.
  */
-export function buildSpecBomPdf(input: SpecBomPdfInput): Promise<Buffer> {
+export async function buildSpecBomPdf(input: SpecBomPdfInput): Promise<Buffer> {
+  const { default: PDFDocument } = await import("pdfkit");
   const brand = input.brandName?.trim() || BRAND_DEFAULT;
   const generatedAt = input.generatedAt ?? new Date();
   const fontPath = resolveCjkFontPath();
   const logo = logoCandidate(input.logoPath);
 
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({
+    const doc: PdfKitDocument = new PDFDocument({
       size: "A4",
       margin: MARGIN,
       info: {
