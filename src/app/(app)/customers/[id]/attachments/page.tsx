@@ -76,6 +76,8 @@ export default async function CustomerAttachmentsPage({
     sourceAttachmentId: t.sourceAttachmentId,
     confirmedAt: t.confirmedAt?.toISOString() ?? null,
     updatedAt: t.updatedAt.toISOString(),
+    pdfFileUrl: t.pdfFileUrl,
+    pdfFileName: t.pdfFileName,
   }));
 
   return (

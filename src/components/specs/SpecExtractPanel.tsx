@@ -1,8 +1,9 @@
 "use client";
 
-import { useActionState, useMemo, useState } from "react";
+import { useActionState, useEffect, useMemo, useState } from "react";
 import {
   confirmSpecTextAction,
+  generateSpecPdfAction,
   saveSpecTextDraftAction,
   startSpecOcrPipelineAction,
   type AttachmentActionState,
@@ -25,6 +26,8 @@ export type SpecTextRow = {
   sourceAttachmentId: string | null;
   confirmedAt: string | null;
   updatedAt: string;
+  pdfFileUrl: string | null;
+  pdfFileName: string | null;
 };
 
 const initial: AttachmentActionState = {};
@@ -57,7 +60,7 @@ function SpecRowsTable({ rows }: { rows: SpecBomRow[] }) {
       <table className="spec-table">
         <thead>
           <tr>
-            <th>模块</th>
+            <th>PN</th>
             <th>描述</th>
             <th>数量</th>
           </tr>
@@ -72,6 +75,66 @@ function SpecRowsTable({ rows }: { rows: SpecBomRow[] }) {
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+function SpecPdfDownloadButton({
+  versionId,
+  existingUrl,
+  existingName,
+}: {
+  versionId: string;
+  existingUrl?: string | null;
+  existingName?: string | null;
+}) {
+  const [pdfState, pdfAction, pdfPending] = useActionState(
+    generateSpecPdfAction,
+    initial,
+  );
+
+  useEffect(() => {
+    if (pdfState.ok && pdfState.pdfUrl) {
+      window.open(pdfState.pdfUrl, "_blank", "noopener,noreferrer");
+    }
+  }, [pdfState.ok, pdfState.pdfUrl]);
+
+  const linkUrl = pdfState.pdfUrl || existingUrl || null;
+  const linkName = pdfState.pdfFileName || existingName || "规格.pdf";
+
+  return (
+    <div className="spec-pdf-actions">
+      <form action={pdfAction}>
+        <input type="hidden" name="versionId" value={versionId} />
+        <button
+          type="submit"
+          disabled={pdfPending}
+          className="btn-secondary spec-pdf-btn"
+        >
+          {pdfPending
+            ? "生成中…"
+            : existingUrl || pdfState.pdfUrl
+              ? "重新生成／下载 PDF"
+              : "下载 PDF"}
+        </button>
+      </form>
+      {linkUrl ? (
+        <a
+          href={linkUrl}
+          className="btn-primary spec-pdf-btn"
+          target="_blank"
+          rel="noreferrer"
+          download={linkName}
+        >
+          打开 PDF
+        </a>
+      ) : null}
+      {pdfState.error ? (
+        <p className="form-msg--error">{pdfState.error}</p>
+      ) : null}
+      {pdfState.ok && pdfState.message ? (
+        <p className="form-msg--ok">{pdfState.message}</p>
+      ) : null}
     </div>
   );
 }
@@ -162,6 +225,25 @@ export function SpecExtractPanel({
     );
   }, [texts, activeAttachmentId]);
 
+  /** After confirm action, draftId points at the newly confirmed version. */
+  const justConfirmed = useMemo(() => {
+    if (!confirmState.ok || !confirmState.draftId) return null;
+    return (
+      texts.find(
+        (t) => t.id === confirmState.draftId && t.status === "CONFIRMED",
+      ) ??
+      ({
+        id: confirmState.draftId,
+        status: "CONFIRMED" as const,
+        pdfFileUrl: null,
+        pdfFileName: null,
+      } satisfies Pick<
+        SpecTextRow,
+        "id" | "status" | "pdfFileUrl" | "pdfFileName"
+      >)
+    );
+  }, [confirmState.ok, confirmState.draftId, texts]);
+
   const allConfirmed = texts.filter((t) => t.status === "CONFIRMED");
 
   const draftBodyDefault =
@@ -185,7 +267,7 @@ export function SpecExtractPanel({
   return (
     <div className="contract-panel">
       <p className="muted">
-        上传 SPEC 图片后在此 OCR → AI 校对 → 确认。确认后存全文＋表列，不自动回填货／客模版字段。
+        上传 SPEC 图片后在此 OCR → AI 校对 → 确认。确认后可下载 PDF（表列＋全文）；不自动回填货／客模版字段。
       </p>
 
       {allConfirmed.length > 0 ? (
@@ -211,6 +293,11 @@ export function SpecExtractPanel({
                 </p>
                 <SpecRowsTable rows={c.structuredRows} />
                 <pre className="contract-pre">{c.bodyText}</pre>
+                <SpecPdfDownloadButton
+                  versionId={c.id}
+                  existingUrl={c.pdfFileUrl}
+                  existingName={c.pdfFileName}
+                />
               </div>
             );
           })}
@@ -295,7 +382,7 @@ export function SpecExtractPanel({
             </label>
             <label className="field">
               <span className="field__label">
-                结构化表列 JSON（module / description / qty）
+                结构化表列 JSON（module=PN / description / qty）
               </span>
               <textarea
                 key={
@@ -368,13 +455,42 @@ export function SpecExtractPanel({
                 {confirmPending ? "确认中…" : "确认规格／BOM"}
               </button>
             </div>
+            {justConfirmed || confirmedForAttachment ? (
+              <div className="spec-pdf-near-confirm">
+                <p className="muted">确认后可下载 PDF（表列＋全文）：</p>
+                <SpecPdfDownloadButton
+                  versionId={
+                    justConfirmed?.id || confirmedForAttachment!.id
+                  }
+                  existingUrl={
+                    justConfirmed && "pdfFileUrl" in justConfirmed
+                      ? justConfirmed.pdfFileUrl
+                      : confirmedForAttachment?.pdfFileUrl
+                  }
+                  existingName={
+                    justConfirmed && "pdfFileName" in justConfirmed
+                      ? justConfirmed.pdfFileName
+                      : confirmedForAttachment?.pdfFileName
+                  }
+                />
+              </div>
+            ) : null}
             <p className="muted">
               确认后写入全文＋表列；OCR／AI 不会自动覆盖；不会回填模版。
             </p>
           </form>
         </>
       ) : (
-        <p className="muted">唯读：不可 OCR／确认</p>
+        <>
+          <p className="muted">唯读：不可 OCR／确认（仍可下载已确认 PDF）</p>
+          {confirmedForAttachment ? (
+            <SpecPdfDownloadButton
+              versionId={confirmedForAttachment.id}
+              existingUrl={confirmedForAttachment.pdfFileUrl}
+              existingName={confirmedForAttachment.pdfFileName}
+            />
+          ) : null}
+        </>
       )}
     </div>
   );

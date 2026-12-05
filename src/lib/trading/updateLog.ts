@@ -572,3 +572,40 @@ export function planSpecTextConfirmLog(args: {
     },
   };
 }
+
+export function planSpecPdfExportLog(args: {
+  subjectType: UpdateLogSubjectType;
+  supplyOfferId?: string;
+  customerLeadId?: string;
+  actorUserId: string;
+  actorDisplayName: string;
+  versionId: string;
+  attachmentLabel: string;
+  fileName: string;
+  storageKey: string;
+  fileUrl: string;
+  sizeBytes: number;
+  rowCount: number;
+}): AppendUpdateLogInput {
+  return {
+    subjectType: args.subjectType,
+    supplyOfferId: args.supplyOfferId,
+    customerLeadId: args.customerLeadId,
+    eventType: "SPEC_PDF_EXPORT",
+    actorUserId: args.actorUserId,
+    actorDisplayName: args.actorDisplayName,
+    title: `导出规格 PDF「${args.attachmentLabel}」· ${args.actorDisplayName}`,
+    body: args.fileName,
+    diff: {
+      action: "export_spec_pdf",
+      versionId: args.versionId,
+      attachmentLabel: args.attachmentLabel,
+      fileName: args.fileName,
+      storageKey: args.storageKey,
+      fileUrl: args.fileUrl,
+      sizeBytes: args.sizeBytes,
+      rowCount: args.rowCount,
+      changedBy: args.actorDisplayName,
+    },
+  };
+}
