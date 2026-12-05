@@ -21,6 +21,11 @@ import {
 import { SUPPLY_STATUS_LABELS } from "@/lib/trading/statusLabels";
 import { appendUpdateLog } from "@/lib/trading/appendUpdateLog";
 import {
+  resolveNoteTitleTagFromForm,
+  resolveReminderDueAtFromForm,
+} from "@/lib/trading/noteTitleTags";
+import { upsertReminderFromNote } from "@/lib/trading/reminderTodo";
+import {
   planSupplyCreatedLog,
   planSupplyFieldChangeLogs,
   planSupplyNoteLog,
@@ -334,6 +339,8 @@ export async function updateSupplyAction(
 
   revalidatePath("/supplies");
   revalidatePath(`/supplies/${supplyOfferId}`);
+  revalidatePath(`/supplies/${supplyOfferId}/timeline`);
+  revalidatePath("/todos");
   return {
     ok: true,
     softMissing: gate.isIncomplete ? gate.missingFields : undefined,
@@ -361,20 +368,43 @@ export async function addSupplyNoteAction(
   if (!supplyOfferId) return formError("缺少货源 id");
   if (!body) return formError("请输入日志内容");
 
+  const titleTag = resolveNoteTitleTagFromForm(formData);
+  const reminderDueAt = resolveReminderDueAtFromForm(formData);
+  const remindRaw = String(formData.get("remindInDays") || "").trim();
+  if (remindRaw && !reminderDueAt) {
+    return formError("提醒天数须为 1–365 的整数");
+  }
+
   const existing = await prisma.supplyOffer.findUnique({
     where: { id: supplyOfferId },
   });
   if (!existing) return formError("找不到该货源");
 
-  await appendUpdateLog(
-    planSupplyNoteLog({
+  const actor = actorDisplayName(ctx);
+  const planned = planSupplyNoteLog({
+    supplyOfferId,
+    actorUserId: ctx.userId,
+    actorDisplayName: actor,
+    body,
+    titleTag,
+    reminderDueAt,
+  });
+  const entry = await appendUpdateLog(planned);
+
+  if (reminderDueAt) {
+    await upsertReminderFromNote({
+      timelineEntryId: entry.id,
       supplyOfferId,
-      actorUserId: ctx.userId,
-      actorDisplayName: actorDisplayName(ctx),
+      createdByUserId: ctx.userId,
+      titleTag,
+      title: planned.title ?? `提醒 · ${actor}`,
       body,
-    }),
-  );
+      dueAt: reminderDueAt,
+    });
+  }
 
   revalidatePath(`/supplies/${supplyOfferId}`);
+  revalidatePath(`/supplies/${supplyOfferId}/timeline`);
+  revalidatePath("/todos");
   return { ok: true };
 }

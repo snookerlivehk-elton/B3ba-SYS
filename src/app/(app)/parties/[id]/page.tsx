@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ShellPage } from "@/components/ShellPage";
+import { TimelinePreviewHeader } from "@/components/TimelinePreview";
 import { PartyEditForm } from "@/components/parties/PartyEditForm";
-import { PartyNoteForm } from "@/components/parties/PartyNoteForm";
 import { PartyTimeline } from "@/components/parties/PartyTimeline";
 import { prisma } from "@/lib/db";
 import { requireTradingContext } from "@/lib/auth/require";
 import { canEditRecords } from "@/lib/trading/permissions";
 import { PARTY_ROLE_LABELS } from "@/lib/trading/statusLabels";
+
+const TIMELINE_PREVIEW = 5;
 
 export default async function PartyDetailPage({
   params,
@@ -25,8 +27,14 @@ export default async function PartyDetailPage({
       timelineEntries: {
         where: { voided: false },
         orderBy: { createdAt: "desc" },
+        take: TIMELINE_PREVIEW,
         include: {
           actor: { select: { name: true, email: true } },
+        },
+      },
+      _count: {
+        select: {
+          timelineEntries: { where: { voided: false } },
         },
       },
     },
@@ -35,6 +43,7 @@ export default async function PartyDetailPage({
   if (!party) notFound();
 
   const creator = party.createdBy.name?.trim() || party.createdBy.email;
+  const timelineTotal = party._count.timelineEntries;
 
   return (
     <ShellPage
@@ -56,12 +65,12 @@ export default async function PartyDetailPage({
 
       <section className="party-section">
         <h2 className="party-section__title">更新日志</h2>
+        <TimelinePreviewHeader
+          href={`/parties/${party.id}/timeline`}
+          totalCount={timelineTotal}
+          previewCount={TIMELINE_PREVIEW}
+        />
         <PartyTimeline entries={party.timelineEntries} />
-      </section>
-
-      <section className="party-section">
-        <h2 className="party-section__title">写日志</h2>
-        <PartyNoteForm partyId={party.id} canEdit={canEdit} />
       </section>
     </ShellPage>
   );

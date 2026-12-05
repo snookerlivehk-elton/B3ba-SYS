@@ -68,6 +68,16 @@ function detailPath(subjectType: ContractSubjectType, id: string): string {
   return subjectType === "SUPPLY_OFFER" ? `/supplies/${id}` : `/customers/${id}`;
 }
 
+function revalidateSubjectPaths(
+  subjectType: ContractSubjectType,
+  id: string,
+): void {
+  const base = detailPath(subjectType, id);
+  revalidatePath(base);
+  revalidatePath(`${base}/attachments`);
+  revalidatePath(`${base}/timeline`);
+}
+
 async function assertSubjectExists(
   subjectType: ContractSubjectType,
   subjectId: string,
@@ -183,7 +193,7 @@ export async function uploadAttachmentAction(
     return row;
   });
 
-  revalidatePath(detailPath(subjectType, subjectId));
+  revalidateSubjectPaths(subjectType, subjectId);
   const label = attachmentDisplayLabel({
     displayTitle: attachment.displayTitle,
     fileName: attachment.fileName,
@@ -251,7 +261,7 @@ export async function renameAttachmentAction(
     );
   });
 
-  revalidatePath(detailPath(subjectType, subjectId));
+  revalidateSubjectPaths(subjectType, subjectId);
   return {
     ok: true,
     message: `已更新显示名「${displayTitle || row.fileName}」`,
@@ -317,7 +327,7 @@ export async function deleteAttachmentAction(
     }
   }
 
-  revalidatePath(detailPath(subjectType, subjectId));
+  revalidateSubjectPaths(subjectType, subjectId);
   return { ok: true, message: `已删除「${row.fileName}」` };
 }
 
@@ -420,7 +430,7 @@ export async function startOcrPipelineAction(
     },
   });
 
-  revalidatePath(detailPath(subjectType, subjectId));
+  revalidateSubjectPaths(subjectType, subjectId);
   return {
     ok: true,
     draftId: draft.id,
@@ -469,7 +479,7 @@ export async function saveContractTextDraftAction(
       where: { id: existing.id },
       data: { bodyText },
     });
-    revalidatePath(detailPath(subjectType, subjectId));
+    revalidateSubjectPaths(subjectType, subjectId);
     return {
       ok: true,
       draftId: existing.id,
@@ -491,7 +501,7 @@ export async function saveContractTextDraftAction(
     },
   });
 
-  revalidatePath(detailPath(subjectType, subjectId));
+  revalidateSubjectPaths(subjectType, subjectId);
   return {
     ok: true,
     draftId: draft.id,
@@ -602,7 +612,7 @@ export async function confirmContractTextAction(
     return row;
   });
 
-  revalidatePath(detailPath(subjectType, subjectId));
+  revalidateSubjectPaths(subjectType, subjectId);
   return {
     ok: true,
     message: `已确认${roleLabel}（不会被 OCR／AI 自动覆盖）`,
@@ -663,7 +673,7 @@ export async function runContractDiffAction(
     }),
   );
 
-  revalidatePath(detailPath(subjectType, subjectId));
+  revalidateSubjectPaths(subjectType, subjectId);
   return {
     ok: true,
     message: summary.hasChanges
@@ -775,7 +785,7 @@ export async function startSpecOcrPipelineAction(
     },
   });
 
-  revalidatePath(detailPath(subjectType, subjectId));
+  revalidateSubjectPaths(subjectType, subjectId);
   return {
     ok: true,
     draftId: draft.id,
@@ -837,7 +847,7 @@ export async function saveSpecTextDraftAction(
         ...(attachmentId ? { sourceAttachmentId: attachmentId } : {}),
       },
     });
-    revalidatePath(detailPath(subjectType, subjectId));
+    revalidateSubjectPaths(subjectType, subjectId);
     return {
       ok: true,
       draftId: existing.id,
@@ -861,7 +871,7 @@ export async function saveSpecTextDraftAction(
     },
   });
 
-  revalidatePath(detailPath(subjectType, subjectId));
+  revalidateSubjectPaths(subjectType, subjectId);
   return {
     ok: true,
     draftId: draft.id,
@@ -1007,7 +1017,7 @@ export async function confirmSpecTextAction(
     return row;
   });
 
-  revalidatePath(detailPath(subjectType, subjectId));
+  revalidateSubjectPaths(subjectType, subjectId);
   return {
     ok: true,
     message: `已确认规格／BOM「${attachmentLabel}」（不会被 OCR／AI 自动覆盖；不回填模版）`,

@@ -1,18 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ShellPage } from "@/components/ShellPage";
+import { AttachmentSummary } from "@/components/AttachmentSummary";
+import { TimelinePreviewHeader } from "@/components/TimelinePreview";
 import { IncompleteBadge } from "@/components/supplies/IncompleteBadge";
 import { SupplyEditForm } from "@/components/supplies/SupplyEditForm";
-import { SupplyNoteForm } from "@/components/supplies/SupplyNoteForm";
 import { SupplyTimeline } from "@/components/supplies/SupplyTimeline";
-import { ContractAttachmentsPanel } from "@/components/contracts/ContractAttachmentsPanel";
-import { ContractTextPanel } from "@/components/contracts/ContractTextPanel";
-import { SpecExtractPanel } from "@/components/specs/SpecExtractPanel";
 import { prisma } from "@/lib/db";
 import { requireTradingContext } from "@/lib/auth/require";
 import { canEditRecords } from "@/lib/trading/permissions";
-import { parseSpecBomRows } from "@/lib/trading/specBom";
 import { SUPPLY_STATUS_LABELS } from "@/lib/trading/statusLabels";
+
+const TIMELINE_PREVIEW = 5;
 
 export default async function SupplyDetailPage({
   params,
@@ -32,6 +31,7 @@ export default async function SupplyDetailPage({
       timelineEntries: {
         where: { voided: false },
         orderBy: { createdAt: "desc" },
+        take: TIMELINE_PREVIEW,
         include: {
           actor: { select: { name: true, email: true } },
         },
@@ -39,17 +39,17 @@ export default async function SupplyDetailPage({
       attachments: {
         where: { deletedAt: null },
         orderBy: { createdAt: "desc" },
-        include: {
-          uploadedBy: { select: { name: true, email: true } },
+        select: {
+          id: true,
+          kind: true,
+          displayTitle: true,
+          fileName: true,
         },
       },
-      contractTexts: {
-        where: { status: { in: ["DRAFT", "CONFIRMED"] } },
-        orderBy: { updatedAt: "desc" },
-      },
-      attachmentTexts: {
-        where: { status: { in: ["DRAFT", "CONFIRMED"] } },
-        orderBy: { updatedAt: "desc" },
+      _count: {
+        select: {
+          timelineEntries: { where: { voided: false } },
+        },
       },
     },
   });
@@ -72,41 +72,7 @@ export default async function SupplyDetailPage({
     [offer.brand, offer.model].filter(Boolean).join(" ") ||
     "货源详情";
   const primaryPackage = offer.packages[0];
-
-  const attachmentRows = offer.attachments.map((a) => ({
-    id: a.id,
-    kind: a.kind,
-    displayTitle: a.displayTitle,
-    fileName: a.fileName,
-    mimeType: a.mimeType,
-    sizeBytes: a.sizeBytes,
-    fileUrl: a.fileUrl,
-    createdAt: a.createdAt.toISOString(),
-    uploadedByLabel: a.uploadedBy.name?.trim() || a.uploadedBy.email,
-  }));
-
-  const textRows = offer.contractTexts.map((t) => ({
-    id: t.id,
-    role: t.role,
-    status: t.status as "DRAFT" | "CONFIRMED" | "SUPERSEDED",
-    bodyText: t.bodyText,
-    ocrRaw: t.ocrRaw,
-    aiProofreadMeta: t.aiProofreadMeta,
-    confirmedAt: t.confirmedAt?.toISOString() ?? null,
-    updatedAt: t.updatedAt.toISOString(),
-  }));
-
-  const specTextRows = offer.attachmentTexts.map((t) => ({
-    id: t.id,
-    status: t.status as "DRAFT" | "CONFIRMED" | "SUPERSEDED",
-    bodyText: t.bodyText,
-    structuredRows: parseSpecBomRows(t.structuredRows),
-    ocrRaw: t.ocrRaw,
-    aiProofreadMeta: t.aiProofreadMeta,
-    sourceAttachmentId: t.sourceAttachmentId,
-    confirmedAt: t.confirmedAt?.toISOString() ?? null,
-    updatedAt: t.updatedAt.toISOString(),
-  }));
+  const timelineTotal = offer._count.timelineEntries;
 
   return (
     <ShellPage
@@ -129,6 +95,7 @@ export default async function SupplyDetailPage({
         <SupplyEditForm
           key={offer.updatedAt.toISOString()}
           offer={offer}
+          party={offer.party}
           parties={parties}
           canEdit={canEdit}
           packageDefaults={
@@ -146,44 +113,20 @@ export default async function SupplyDetailPage({
 
       <section className="party-section">
         <h2 className="party-section__title">附件</h2>
-        <ContractAttachmentsPanel
-          subjectType="SUPPLY_OFFER"
-          subjectId={offer.id}
-          canEdit={canEdit}
-          attachments={attachmentRows}
-        />
-      </section>
-
-      <section className="party-section">
-        <h2 className="party-section__title">合约原文／签回</h2>
-        <ContractTextPanel
-          subjectType="SUPPLY_OFFER"
-          subjectId={offer.id}
-          canEdit={canEdit}
-          attachments={attachmentRows}
-          texts={textRows}
-        />
-      </section>
-
-      <section className="party-section">
-        <h2 className="party-section__title">规格／BOM 提取</h2>
-        <SpecExtractPanel
-          subjectType="SUPPLY_OFFER"
-          subjectId={offer.id}
-          canEdit={canEdit}
-          attachments={attachmentRows}
-          texts={specTextRows}
+        <AttachmentSummary
+          href={`/supplies/${offer.id}/attachments`}
+          attachments={offer.attachments}
         />
       </section>
 
       <section className="party-section">
         <h2 className="party-section__title">更新日志</h2>
+        <TimelinePreviewHeader
+          href={`/supplies/${offer.id}/timeline`}
+          totalCount={timelineTotal}
+          previewCount={TIMELINE_PREVIEW}
+        />
         <SupplyTimeline entries={offer.timelineEntries} />
-      </section>
-
-      <section className="party-section">
-        <h2 className="party-section__title">写日志</h2>
-        <SupplyNoteForm supplyOfferId={offer.id} canEdit={canEdit} />
       </section>
     </ShellPage>
   );

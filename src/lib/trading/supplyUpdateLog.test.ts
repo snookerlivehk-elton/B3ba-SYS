@@ -235,4 +235,23 @@ describe("supply update-log planners", () => {
       title: "日志 · 业务用户 A",
     });
   });
+
+  it("plans NOTE log with title tag and reminderDueAt", () => {
+    const due = new Date("2026-12-08T04:00:00.000Z");
+    const log = planSupplyNoteLog({
+      supplyOfferId: "s1",
+      actorUserId: "u1",
+      actorDisplayName: "业务用户 A",
+      body: "下周跟进",
+      titleTag: "跟进",
+      reminderDueAt: due,
+    });
+    expect(log.title).toBe("跟进 · 业务用户 A");
+    expect(log.titleTag).toBe("跟进");
+    expect(log.reminderDueAt).toEqual(due);
+    expect(log.diff).toMatchObject({
+      titleTag: "跟进",
+      reminderDueAt: due.toISOString(),
+    });
+  });
 });

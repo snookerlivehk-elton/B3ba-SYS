@@ -5,6 +5,7 @@ import {
   addSupplyNoteAction,
   type SupplyActionState,
 } from "@/app/actions/supply";
+import { NoteComposerFields } from "@/components/NoteComposerFields";
 
 const initial: SupplyActionState = {};
 
@@ -27,7 +28,7 @@ export function SupplyNoteForm({
   }
 
   return (
-    <form ref={formRef} action={formAction}>
+    <form ref={formRef} action={formAction} className="note-composer">
       <input type="hidden" name="supplyOfferId" value={supplyOfferId} />
       <label className="field">
         <span className="field__label">新增日志（NOTE）</span>
@@ -39,6 +40,7 @@ export function SupplyNoteForm({
           className="field__control"
         />
       </label>
+      <NoteComposerFields showReminder />
       {state.error ? <p className="form-msg--error">{state.error}</p> : null}
       <div className="party-actions">
         <button type="submit" disabled={pending} className="btn-primary">

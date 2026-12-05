@@ -4,6 +4,7 @@
  */
 
 import type { TimelineEventType } from "@prisma/client";
+import { formatNoteEntryTitle } from "./noteTitleTags";
 import { templateNoteChangeTitle } from "./visibility";
 
 export type UpdateLogSubjectType = "SUPPLY_OFFER" | "CUSTOMER_LEAD" | "PARTY";
@@ -18,6 +19,8 @@ export type AppendUpdateLogInput = {
   actorDisplayName: string;
   title?: string | null;
   body?: string | null;
+  titleTag?: string | null;
+  reminderDueAt?: Date | null;
   diff?: Record<string, unknown> | null;
 };
 
@@ -108,18 +111,25 @@ export function planPartyNoteLog(args: {
   actorUserId: string;
   actorDisplayName: string;
   body: string;
+  titleTag?: string | null;
 }): AppendUpdateLogInput {
+  const titleTag = args.titleTag?.trim() || null;
   return {
     subjectType: "PARTY",
     partyId: args.partyId,
     eventType: "NOTE",
     actorUserId: args.actorUserId,
     actorDisplayName: args.actorDisplayName,
-    title: `日志 · ${args.actorDisplayName}`,
+    title: formatNoteEntryTitle({
+      actorDisplayName: args.actorDisplayName,
+      titleTag,
+    }),
     body: args.body,
+    titleTag,
     diff: {
       kind: "timeline_note",
       authoredBy: args.actorDisplayName,
+      titleTag,
     },
   };
 }
@@ -239,18 +249,28 @@ export function planSupplyNoteLog(args: {
   actorUserId: string;
   actorDisplayName: string;
   body: string;
+  titleTag?: string | null;
+  reminderDueAt?: Date | null;
 }): AppendUpdateLogInput {
+  const titleTag = args.titleTag?.trim() || null;
   return {
     subjectType: "SUPPLY_OFFER",
     supplyOfferId: args.supplyOfferId,
     eventType: "NOTE",
     actorUserId: args.actorUserId,
     actorDisplayName: args.actorDisplayName,
-    title: `日志 · ${args.actorDisplayName}`,
+    title: formatNoteEntryTitle({
+      actorDisplayName: args.actorDisplayName,
+      titleTag,
+    }),
     body: args.body,
+    titleTag,
+    reminderDueAt: args.reminderDueAt ?? null,
     diff: {
       kind: "timeline_note",
       authoredBy: args.actorDisplayName,
+      titleTag,
+      reminderDueAt: args.reminderDueAt?.toISOString() ?? null,
     },
   };
 }
@@ -341,18 +361,28 @@ export function planCustomerNoteLog(args: {
   actorUserId: string;
   actorDisplayName: string;
   body: string;
+  titleTag?: string | null;
+  reminderDueAt?: Date | null;
 }): AppendUpdateLogInput {
+  const titleTag = args.titleTag?.trim() || null;
   return {
     subjectType: "CUSTOMER_LEAD",
     customerLeadId: args.customerLeadId,
     eventType: "NOTE",
     actorUserId: args.actorUserId,
     actorDisplayName: args.actorDisplayName,
-    title: `日志 · ${args.actorDisplayName}`,
+    title: formatNoteEntryTitle({
+      actorDisplayName: args.actorDisplayName,
+      titleTag,
+    }),
     body: args.body,
+    titleTag,
+    reminderDueAt: args.reminderDueAt ?? null,
     diff: {
       kind: "timeline_note",
       authoredBy: args.actorDisplayName,
+      titleTag,
+      reminderDueAt: args.reminderDueAt?.toISOString() ?? null,
     },
   };
 }
