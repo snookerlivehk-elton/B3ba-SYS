@@ -5,6 +5,7 @@ export type PartyFormDefaults = {
   contactEmail?: string | null;
   address?: string | null;
   remarks?: string | null;
+  isDisabled?: boolean;
 };
 
 export function PartyFormFields({
@@ -82,6 +83,21 @@ export function PartyFormFields({
           className="field__control"
           placeholder="联络备注（变更写入更新日志）"
         />
+      </label>
+      <label className="field field--check">
+        <input
+          type="checkbox"
+          name="isDisabled"
+          value="on"
+          disabled={readOnly}
+          defaultChecked={defaults?.isDisabled ?? false}
+        />
+        <span className="field__label">
+          停用
+          <span className="muted" style={{ display: "block", fontWeight: 400 }}>
+            勾选后不进入货源／客源联络人选单；列表默认隐藏（搜索仍可找到）
+          </span>
+        </span>
       </label>
     </>
   );

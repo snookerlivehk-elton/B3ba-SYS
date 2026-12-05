@@ -1,5 +1,6 @@
 import type { Party } from "@prisma/client";
 import { formatFieldDiffTitle } from "./logDiffFormat";
+import { parseCheckbox } from "./settingsUsers";
 
 export const PARTY_EDITABLE_FIELDS = [
   "name",
@@ -8,6 +9,7 @@ export const PARTY_EDITABLE_FIELDS = [
   "contactEmail",
   "address",
   "remarks",
+  "isDisabled",
 ] as const;
 
 export type PartyEditableField = (typeof PARTY_EDITABLE_FIELDS)[number];
@@ -19,6 +21,7 @@ export type PartyEditableValues = {
   contactEmail: string | null;
   address: string | null;
   remarks: string | null;
+  isDisabled: boolean;
 };
 
 export const PARTY_FIELD_LABELS: Record<PartyEditableField, string> = {
@@ -28,6 +31,7 @@ export const PARTY_FIELD_LABELS: Record<PartyEditableField, string> = {
   contactEmail: "电邮",
   address: "地址",
   remarks: "备注",
+  isDisabled: "停用",
 };
 
 export function normalizeOptionalText(value: unknown): string | null {
@@ -38,8 +42,11 @@ export function normalizeOptionalText(value: unknown): string | null {
 
 export function formatPartyFieldValue(
   field: PartyEditableField,
-  value: string | null | undefined,
+  value: string | boolean | null | undefined,
 ): string {
+  if (field === "isDisabled") {
+    return value ? "是" : "否";
+  }
   if (value == null || value === "") return "（空）";
   return String(value);
 }
@@ -52,6 +59,17 @@ export type PartyFieldChange = {
   title: string;
 };
 
+function serializeComparable(
+  field: PartyEditableField,
+  value: unknown,
+): string | null {
+  if (field === "isDisabled") {
+    return value ? "1" : "0";
+  }
+  if (value == null || value === "") return null;
+  return String(value);
+}
+
 /** Diff editable party card fields for update-log entries. */
 export function buildPartyFieldChanges(
   before: Pick<Party, PartyEditableField>,
@@ -59,10 +77,10 @@ export function buildPartyFieldChanges(
 ): PartyFieldChange[] {
   const changes: PartyFieldChange[] = [];
   for (const field of PARTY_EDITABLE_FIELDS) {
-    const fromRaw = before[field] ?? null;
-    const toRaw = after[field] ?? null;
-    const from = fromRaw == null ? null : String(fromRaw);
-    const to = toRaw == null ? null : String(toRaw);
+    const fromRaw = before[field] ?? (field === "isDisabled" ? false : null);
+    const toRaw = after[field] ?? (field === "isDisabled" ? false : null);
+    const from = serializeComparable(field, fromRaw);
+    const to = serializeComparable(field, toRaw);
     if (from === to) continue;
     const label = PARTY_FIELD_LABELS[field];
     changes.push({
@@ -72,8 +90,8 @@ export function buildPartyFieldChanges(
       label,
       title: formatFieldDiffTitle(
         label,
-        formatPartyFieldValue(field, fromRaw),
-        formatPartyFieldValue(field, toRaw),
+        formatPartyFieldValue(field, fromRaw as string | boolean | null),
+        formatPartyFieldValue(field, toRaw as string | boolean | null),
       ),
     });
   }
@@ -87,6 +105,7 @@ export function partyValuesFromForm(input: {
   contactEmail?: string | null;
   address?: string | null;
   remarks?: string | null;
+  isDisabled?: unknown;
 }): PartyEditableValues {
   return {
     name: input.name.trim(),
@@ -95,5 +114,7 @@ export function partyValuesFromForm(input: {
     contactEmail: normalizeOptionalText(input.contactEmail),
     address: normalizeOptionalText(input.address),
     remarks: normalizeOptionalText(input.remarks),
+    // Unchecked HTML checkbox omits the field → false
+    isDisabled: parseCheckbox(input.isDisabled, false),
   };
 }

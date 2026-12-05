@@ -25,6 +25,7 @@ export function PartyEditForm({
     | "contactEmail"
     | "address"
     | "remarks"
+    | "isDisabled"
   >;
   canEdit: boolean;
 }) {
@@ -50,6 +51,10 @@ export function PartyEditForm({
           <DetailViewRow label="电邮" value={party.contactEmail} />
           <DetailViewRow label="地址" value={party.address} />
           <DetailViewRow label="备注" value={party.remarks} />
+          <DetailViewRow
+            label="停用"
+            value={party.isDisabled ? "是" : "否"}
+          />
         </DetailViewList>
         {state.ok && !state.error ? (
           <p className="form-msg--ok">已保存并写入更新日志</p>
@@ -86,6 +91,7 @@ export function PartyEditForm({
           contactEmail: party.contactEmail,
           address: party.address,
           remarks: party.remarks,
+          isDisabled: party.isDisabled,
         }}
       />
       {state.error ? <p className="form-msg--error">{state.error}</p> : null}

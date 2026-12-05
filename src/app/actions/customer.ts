@@ -29,6 +29,7 @@ import {
   planCustomerNoteLog,
 } from "@/lib/trading/updateLog";
 import { allocateNextRecordCode } from "@/lib/trading/recordCode";
+import { partyAssignBlockedMessage } from "@/lib/trading/partyDisabled";
 
 export type CustomerActionState = {
   error?: string;
@@ -78,6 +79,10 @@ export async function createCustomerAction(
 
   const party = await prisma.party.findUnique({ where: { id: values.partyId } });
   if (!party) return formError("找不到所选 Party");
+  const createPartyBlocked = partyAssignBlockedMessage(party, {
+    selectedPartyId: values.partyId,
+  });
+  if (createPartyBlocked) return formError(createPartyBlocked);
 
   const gate = evaluateCustomerSaveGate({
     packageTag: values.packageTag,
@@ -182,6 +187,11 @@ export async function updateCustomerAction(
 
   const party = await prisma.party.findUnique({ where: { id: values.partyId } });
   if (!party) return formError("找不到所选 Party");
+  const updatePartyBlocked = partyAssignBlockedMessage(party, {
+    currentPartyId: existing.partyId,
+    selectedPartyId: values.partyId,
+  });
+  if (updatePartyBlocked) return formError(updatePartyBlocked);
 
   const gate = evaluateCustomerSaveGate({
     packageTag: values.packageTag,

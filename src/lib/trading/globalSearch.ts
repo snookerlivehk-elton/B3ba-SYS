@@ -3,6 +3,10 @@
  * supplies／customers fields + remarks, parties, timeline notes,
  * attachment names, confirmed OCR／SPEC／contract text.
  * Optional Deal scope narrows to that deal’s supply／customer／party graph.
+ *
+ * Snooker lock 2026-12-06: search still returns disabled parties and
+ * archived／sold supplies／archived customers. List defaults + party pickers
+ * exclude them; search results stay navigable.
  */
 
 import { prisma } from "@/lib/db";
@@ -11,6 +15,10 @@ import {
   formatDealHeader,
   supplyDisplayLabel,
 } from "./dealLabels";
+import {
+  CUSTOMER_STATUS_LABELS,
+  SUPPLY_STATUS_LABELS,
+} from "./statusLabels";
 
 export const GLOBAL_SEARCH_LIMIT_PER_TYPE = 12;
 export const GLOBAL_SEARCH_MAX_RESULTS = 48;
@@ -301,6 +309,7 @@ export async function runGlobalSearch(args: {
       select: {
         id: true,
         recordCode: true,
+        status: true,
         title: true,
         brand: true,
         model: true,
@@ -357,6 +366,7 @@ export async function runGlobalSearch(args: {
       select: {
         id: true,
         recordCode: true,
+        status: true,
         title: true,
         companyName: true,
         brand: true,
@@ -370,6 +380,7 @@ export async function runGlobalSearch(args: {
       },
     }),
     prisma.party.findMany({
+      // Intentionally no isDisabled filter — search still lists 停用联络人.
       where: {
         AND: [
           ...(partyWhere ? [partyWhere] : []),
@@ -397,6 +408,7 @@ export async function runGlobalSearch(args: {
         contactEmail: true,
         address: true,
         remarks: true,
+        isDisabled: true,
       },
     }),
     prisma.tradingTimelineEntry.findMany({
@@ -526,10 +538,14 @@ export async function runGlobalSearch(args: {
   const hits: GlobalSearchHit[] = [];
 
   for (const row of supplies) {
+    const supplyStatusBit =
+      row.status === "SOLD" || row.status === "CLOSED"
+        ? ` · ${SUPPLY_STATUS_LABELS[row.status]}`
+        : "";
     hits.push({
       type: "supply",
       id: row.id,
-      title: `${row.recordCode} · ${supplyDisplayLabel(row)}`,
+      title: `${row.recordCode} · ${supplyDisplayLabel(row)}${supplyStatusBit}`,
       snippet: pickMatchedSnippet(
         [
           row.recordCode,
@@ -568,10 +584,14 @@ export async function runGlobalSearch(args: {
   }
 
   for (const row of customers) {
+    const customerStatusBit =
+      row.status === "ARCHIVED"
+        ? ` · ${CUSTOMER_STATUS_LABELS.ARCHIVED}`
+        : "";
     hits.push({
       type: "customer",
       id: row.id,
-      title: `${row.recordCode} · ${customerDisplayLabel(row)}`,
+      title: `${row.recordCode} · ${customerDisplayLabel(row)}${customerStatusBit}`,
       snippet: pickMatchedSnippet(
         [
           row.recordCode,
@@ -598,7 +618,7 @@ export async function runGlobalSearch(args: {
     hits.push({
       type: "party",
       id: row.id,
-      title: `${row.recordCode} · ${row.name}`,
+      title: `${row.recordCode} · ${row.name}${row.isDisabled ? " · 停用" : ""}`,
       snippet: pickMatchedSnippet(
         [
           row.recordCode,

@@ -54,6 +54,7 @@ export async function createPartyAction(
     contactEmail: String(formData.get("contactEmail") || ""),
     address: String(formData.get("address") || ""),
     remarks: String(formData.get("remarks") || ""),
+    isDisabled: formData.get("isDisabled"),
   });
 
   if (!values.name) return formError("请填写名称");
@@ -71,6 +72,7 @@ export async function createPartyAction(
         contactEmail: values.contactEmail,
         address: values.address,
         remarks: values.remarks,
+        isDisabled: values.isDisabled,
         createdByUserId: ctx.userId,
       },
     });
@@ -114,6 +116,7 @@ export async function updatePartyAction(
     contactEmail: String(formData.get("contactEmail") || ""),
     address: String(formData.get("address") || ""),
     remarks: String(formData.get("remarks") || ""),
+    isDisabled: formData.get("isDisabled"),
   });
 
   if (!values.name) return formError("请填写名称");
@@ -142,6 +145,7 @@ export async function updatePartyAction(
         contactEmail: values.contactEmail,
         address: values.address,
         remarks: values.remarks,
+        isDisabled: values.isDisabled,
       },
     });
 

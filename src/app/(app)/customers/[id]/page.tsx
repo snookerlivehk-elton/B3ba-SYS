@@ -17,6 +17,10 @@ import {
 import { recommendSuppliesForCustomer } from "@/lib/trading/matchRecommendations";
 import { canEditRecords } from "@/lib/trading/permissions";
 import { loadFieldLexicon } from "@/lib/trading/loadFieldLexicon";
+import {
+  PARTY_PICKER_SELECT,
+  partyPickerWhere,
+} from "@/lib/trading/partyDisabled";
 import { CUSTOMER_STATUS_LABELS } from "@/lib/trading/statusLabels";
 
 const TIMELINE_PREVIEW = 5;
@@ -86,15 +90,9 @@ export default async function CustomerDetailPage({
 
   const [parties, lexicon, currencyRows, matchRecs] = await Promise.all([
     prisma.party.findMany({
+      where: partyPickerWhere({ includePartyId: lead.partyId }),
       orderBy: [{ name: "asc" }],
-      select: {
-        id: true,
-        recordCode: true,
-        name: true,
-        contactName: true,
-        contactPhone: true,
-        contactEmail: true,
-      },
+      select: PARTY_PICKER_SELECT,
     }),
     loadFieldLexicon(),
     prisma.currencyDict.findMany({

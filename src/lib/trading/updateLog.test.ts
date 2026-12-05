@@ -20,6 +20,7 @@ function partyStub(
     contactEmail: null,
     address: null,
     remarks: null,
+    isDisabled: false,
     createdByUserId: "u1",
     lastTimelineAt: null,
     createdAt: new Date("2026-12-01T00:00:00.000Z"),
@@ -61,12 +62,13 @@ describe("party update-log planners", () => {
     expect(log.diff).not.toHaveProperty("roleLabel");
   });
 
-  it("plans one FIELD_CHANGE log per changed card field including remarks", () => {
+  it("plans one FIELD_CHANGE log per changed card field including remarks and 停用", () => {
     const before = partyStub({
       id: "p1",
       name: "旧名",
       contactPhone: "+852-1111",
       remarks: "旧备注",
+      isDisabled: false,
     });
     const after = partyValuesFromForm({
       name: "新名",
@@ -75,10 +77,12 @@ describe("party update-log planners", () => {
       contactEmail: before.contactEmail,
       address: before.address,
       remarks: "新备注",
+      isDisabled: "on",
     });
     const changes = buildPartyFieldChanges(before, after);
     expect(changes.map((c) => c.field).sort()).toEqual([
       "contactPhone",
+      "isDisabled",
       "name",
       "remarks",
     ]);
@@ -90,7 +94,7 @@ describe("party update-log planners", () => {
       changes,
     });
 
-    expect(logs).toHaveLength(3);
+    expect(logs).toHaveLength(4);
     expect(logs.every((l) => l.eventType === "FIELD_CHANGE")).toBe(true);
     expect(logs.every((l) => l.partyId === "p1")).toBe(true);
     expect(logs.every((l) => l.actorUserId === "u1")).toBe(true);
@@ -111,6 +115,10 @@ describe("party update-log planners", () => {
       to: "新备注",
       changedBy: "业务用户 A",
     });
+    const disabledLog = logs.find(
+      (l) => (l.diff as { field: string }).field === "isDisabled",
+    );
+    expect(disabledLog?.title).toBe("停用 : 否 -> 是");
   });
 
   it("plans NOTE log with free-text body and actor", () => {
