@@ -44,7 +44,7 @@ describe("evaluateCustomerSaveGate (field overhaul)", () => {
       tradeLocations: ["香港"],
       brand: "NVIDIA",
       model: "H100",
-      nicLabel: "T4",
+      nicLabel: "4T",
       paymentMethods: ["TT"],
       currency: "CNY",
       templateNote: "实客",

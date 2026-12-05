@@ -46,7 +46,7 @@ export const CUSTOMER_FIELD_LABELS: Record<CustomerEditableField, string> = {
   tradeLocations: "交易地点",
   brand: "品牌",
   model: "型号",
-  nicLabel: "NIC",
+  nicLabel: "内存",
   paymentMethods: "付款方式",
   currency: "币种",
   templateNote: "模版备注",

@@ -55,7 +55,7 @@ export const SUPPLY_FIELD_LABELS: Record<SupplyEditableField, string> = {
   tradeLocations: "交易地点",
   brand: "品牌",
   model: "型号",
-  nicLabel: "NIC",
+  nicLabel: "内存",
   quantityAvailable: "可售数量",
   moq: "MOQ",
   paymentMethods: "付款方式",

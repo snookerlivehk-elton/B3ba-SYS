@@ -64,6 +64,16 @@ function pickAllLexiconMatches(text: string, options: string[]): string[] {
   return hits;
 }
 
+/** Normalize memory labels: legacy T3/T4 → 3T/4T. */
+function normalizeMemoryLabel(raw: string | null): string | null {
+  if (!raw) return null;
+  const t = raw.trim();
+  if (!t) return null;
+  const legacy = t.match(/^T(\d+)$/i);
+  if (legacy) return `${legacy[1]}T`;
+  return t;
+}
+
 /** Deterministic lexicon mapping when OpenRouter is unavailable. */
 export function mapIntakeWithLexicon(
   rawText: string,
@@ -80,7 +90,21 @@ export function mapIntakeWithLexicon(
 
   const brand = pickLexiconMatch(text, lexicon.brands);
   const model = pickLexiconMatch(text, lexicon.models);
-  const nicLabel = pickLexiconMatch(text, lexicon.nicLabels);
+  const memoryOptions = [
+    ...lexicon.nicLabels,
+    ...lexicon.nicLabels.flatMap((v) => {
+      const modern = v.trim().match(/^(\d+)T$/i);
+      if (modern) return [`T${modern[1]}`];
+      const legacy = v.trim().match(/^T(\d+)$/i);
+      if (legacy) return [`${legacy[1]}T`];
+      return [];
+    }),
+    "3T",
+    "4T",
+    "T3",
+    "T4",
+  ];
+  const nicLabel = normalizeMemoryLabel(pickLexiconMatch(text, memoryOptions));
   const tradeLocations = extractTradeLocationsFromText(text);
   const paymentMethods = mapLegacyPaymentMethods(
     pickAllLexiconMatches(text, lexicon.paymentMethods),
@@ -132,7 +156,7 @@ function lexiconPromptBlock(lexicon: FieldLexicon): string {
     "Historical field values (prefer mapping to these when close):",
     `brands: ${lexicon.brands.slice(0, 40).join(" | ") || "(none)"}`,
     `models: ${lexicon.models.slice(0, 40).join(" | ") || "(none)"}`,
-    `nicLabels: ${lexicon.nicLabels.slice(0, 40).join(" | ") || "(none)"}`,
+    `内存/memory (nicLabel): ${lexicon.nicLabels.slice(0, 40).join(" | ") || "(none)"} — prefer 3T/4T style`,
     `tradeLocations (ONLY these): ${lexicon.tradeLocations.join(" | ")}`,
     `paymentMethods (TradeTermDict codes): ${lexicon.paymentMethods.slice(0, 40).join(" | ") || "(none)"}`,
   ].join("\n");
@@ -166,7 +190,7 @@ function normalizeSuggestion(raw: Record<string, unknown>): IntakeFillSuggestion
     packageTag: parsePackageTag(raw.packageTag),
     brand: asStr(raw.brand),
     model: asStr(raw.model),
-    nicLabel: asStr(raw.nicLabel),
+    nicLabel: normalizeMemoryLabel(asStr(raw.nicLabel)),
     tradeLocations: normalizeTradeLocations(asList(raw.tradeLocations)),
     paymentMethods: mapLegacyPaymentMethods(asList(raw.paymentMethods)),
     currency: asStr(raw.currency),
@@ -229,7 +253,7 @@ export async function fillIntakeFromText(args: {
 
   const system = [
     `Extract ${args.kind} trading intake fields from Chinese/English text.`,
-    "Map free text onto historical lexicon values when close (e.g. NIC T3/T4).",
+    "Map free text onto historical lexicon values when close (e.g. 内存 3T/4T; legacy T3/T4 → 3T/4T).",
     'packageTag must be "SPOT" (现货) or "FORWARD" (期货) or null.',
     "Respond with JSON only:",
     JSON.stringify({

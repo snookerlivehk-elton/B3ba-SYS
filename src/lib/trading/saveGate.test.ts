@@ -19,7 +19,7 @@ describe("evaluateSaveGate §5.2b (field overhaul)", () => {
       brand: "NVIDIA",
       quantityAvailable: 4,
       tradeLocations: ["国内"],
-      nicLabel: "T3",
+      nicLabel: "3T",
       paymentMethods: ["TT"],
       currency: "CNY",
       cost: 100000,

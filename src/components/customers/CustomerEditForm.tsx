@@ -101,7 +101,7 @@ export function CustomerEditForm({
           />
           <DetailViewRow label="品牌" value={lead.brand} />
           <DetailViewRow label="型号" value={lead.model} />
-          <DetailViewRow label="NIC" value={lead.nicLabel} />
+          <DetailViewRow label="内存" value={lead.nicLabel} />
           <DetailViewRow
             label="付款方式"
             value={lead.paymentMethods?.join("、") || null}
