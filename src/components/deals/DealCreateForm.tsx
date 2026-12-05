@@ -1,127 +1,99 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useCallback } from "react";
 import {
   createDealAction,
   type DealActionState,
 } from "@/app/actions/deal";
-
-export type DealCreateSupplyOption = {
-  id: string;
-  label: string;
-};
-
-export type DealCreateCustomerOption = {
-  id: string;
-  label: string;
-};
+import {
+  searchDealCustomersAction,
+  searchDealSuppliesAction,
+} from "@/app/actions/dealSearch";
+import type { DealSearchOption } from "@/lib/trading/dealSearch";
+import { DealKeywordMultiPicker } from "./DealKeywordPicker";
 
 const initial: DealActionState = {};
 
 export function DealCreateForm({
   mode,
-  supplies,
-  customers,
-  fixedSupplyId,
-  fixedCustomerId,
+  fixedSupply,
+  fixedCustomer,
+  fromCustomerId,
 }: {
   mode: "from-supply" | "from-customer";
-  supplies: DealCreateSupplyOption[];
-  customers: DealCreateCustomerOption[];
-  fixedSupplyId?: string;
-  fixedCustomerId?: string;
+  fixedSupply?: DealSearchOption | null;
+  fixedCustomer?: DealSearchOption | null;
+  /** When creating from a customer page, multi-create returns to that hub. */
+  fromCustomerId?: string;
 }) {
   const [state, formAction, pending] = useActionState(createDealAction, initial);
 
+  const searchCustomers = useCallback(
+    (query: string) => searchDealCustomersAction(query),
+    [],
+  );
+  const searchSupplies = useCallback(
+    (query: string) => searchDealSuppliesAction(query),
+    [],
+  );
+
   return (
     <form action={formAction} className="deal-create-form">
-      {mode === "from-supply" && fixedSupplyId ? (
+      {fromCustomerId ? (
+        <input type="hidden" name="fromCustomerId" value={fromCustomerId} />
+      ) : null}
+
+      {mode === "from-supply" && fixedSupply ? (
         <>
-          <input type="hidden" name="supplyOfferId" value={fixedSupplyId} />
-          <p className="deal-create-fixed">
-            货源已选定
-            {supplies[0] ? `：${supplies[0].label}` : null}
+          <input type="hidden" name="supplyOfferIds" value={fixedSupply.id} />
+          <p className="deal-create-fixed">货源已选定：{fixedSupply.label}</p>
+          <DealKeywordMultiPicker
+            name="customerLeadIds"
+            label="客源（可多选 · 每位各建一条洽谈）"
+            search={searchCustomers}
+            placeholder="关键字搜索客源标题／公司／Party…"
+            emptyHint="尚未选择客源。每位客源将建立一条独立洽谈。"
+          />
+          <p
+            className="muted"
+            style={{ fontSize: "0.85rem", marginBottom: "0.75rem" }}
+          >
+            新建状态为「继续」。一货 × N 客 → N 条独立洽谈；写日志／改状态只影响该客源线，同步仅到关联货＋该客。
           </p>
         </>
-      ) : (
-        <label className="field">
-          <span className="field__label">货源（必选）</span>
-          <select
-            name="supplyOfferId"
-            required
-            className="field__control"
-            defaultValue={fixedSupplyId ?? ""}
+      ) : null}
+
+      {mode === "from-customer" && fixedCustomer ? (
+        <>
+          <input
+            type="hidden"
+            name="customerLeadIds"
+            value={fixedCustomer.id}
+          />
+          <p className="deal-create-fixed">
+            客源已选定：{fixedCustomer.label}
+            {fixedCustomer.meta ? ` · ${fixedCustomer.meta}` : ""}
+          </p>
+          <DealKeywordMultiPicker
+            name="supplyOfferIds"
+            label="货源（可多选 · 每货各建一条洽谈）"
+            search={searchSupplies}
+            placeholder="关键字搜索货源标题／品牌／型号／Party…"
+            emptyHint="尚未选择货源。每笔货源将建立一条独立洽谈。"
+          />
+          <p
+            className="muted"
+            style={{ fontSize: "0.85rem", marginBottom: "0.75rem" }}
           >
-            <option value="" disabled>
-              选择货源…
-            </option>
-            {supplies.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-
-      <fieldset className="note-tag-fieldset deal-customer-fieldset">
-        <legend className="field__label">客源（可多选 · 至少一位）</legend>
-        {customers.length === 0 ? (
-          <p className="muted">尚无可选客源。</p>
-        ) : (
-          <ul className="deal-multi-list">
-            {customers.map((c) => {
-              const locked = Boolean(
-                fixedCustomerId && c.id === fixedCustomerId,
-              );
-              return (
-                <li key={c.id}>
-                  <label className="field field--check deal-multi-item">
-                    {locked ? (
-                      <>
-                        <input
-                          type="checkbox"
-                          defaultChecked
-                          disabled
-                          aria-label={`${c.label}（已选）`}
-                        />
-                        <input
-                          type="hidden"
-                          name="customerLeadIds"
-                          value={c.id}
-                        />
-                      </>
-                    ) : (
-                      <input
-                        type="checkbox"
-                        name="customerLeadIds"
-                        value={c.id}
-                      />
-                    )}
-                    <span className="field__label">
-                      {c.label}
-                      {locked ? "（已选）" : null}
-                    </span>
-                  </label>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </fieldset>
-
-      <p className="muted" style={{ fontSize: "0.85rem", marginBottom: "0.75rem" }}>
-        新建洽谈状态为「继续」。建立后可在洽谈页写日志并同步到关联货／客。
-      </p>
+            新建状态为「继续」。M 货 × 一客 → M 条独立洽谈；写日志／改状态只影响该货×客线，同步仅到关联货＋该客。
+          </p>
+        </>
+      ) : null}
 
       {state.error ? <p className="form-msg--error">{state.error}</p> : null}
 
       <div className="party-sticky-actions">
-        <button
-          type="submit"
-          disabled={pending || customers.length === 0}
-          className="btn-primary"
-        >
+        <button type="submit" disabled={pending} className="btn-primary">
           {pending ? "建立中…" : "建立洽谈"}
         </button>
       </div>

@@ -134,6 +134,7 @@ export default async function SupplyDetailPage({
         <h2 className="party-section__title">进行中洽谈</h2>
         <ActiveDealsSummary
           canEdit={canEdit}
+          emphasize="customer"
           newHref={`/deals/new?supplyId=${offer.id}`}
           deals={offer.deals.map((deal) => ({
             id: deal.id,

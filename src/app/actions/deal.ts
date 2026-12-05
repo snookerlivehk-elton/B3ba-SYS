@@ -63,6 +63,12 @@ function revalidateDealPaths(args: {
   }
 }
 
+/**
+ * Create one Deal line per (supply × customer) pair.
+ * - from-supply: 1 supply × N customers → N lines
+ * - from-customer: M supplies × 1 customer → M lines
+ * Redirects to the single deal, or to the supply／customer hub when count > 1.
+ */
 export async function createDealAction(
   _prev: DealActionState,
   formData: FormData,
@@ -75,17 +81,25 @@ export async function createDealAction(
     throw e;
   }
 
-  const supplyOfferId = String(formData.get("supplyOfferId") || "").trim();
-  const customerLeadIds = uniqueIds(formData.getAll("customerLeadIds").map(String));
+  const supplyOfferIds = uniqueIds([
+    ...formData.getAll("supplyOfferIds").map(String),
+    String(formData.get("supplyOfferId") || ""),
+  ]);
+  const customerLeadIds = uniqueIds(
+    formData.getAll("customerLeadIds").map(String),
+  );
+  const fromCustomerId = String(formData.get("fromCustomerId") || "").trim();
 
-  if (!supplyOfferId) return formError("请选择货源");
+  if (supplyOfferIds.length === 0) return formError("请至少选择一笔货源");
   if (customerLeadIds.length === 0) return formError("请至少选择一位客源");
 
-  const supply = await prisma.supplyOffer.findUnique({
-    where: { id: supplyOfferId },
+  const supplies = await prisma.supplyOffer.findMany({
+    where: { id: { in: supplyOfferIds } },
     select: { id: true, title: true, brand: true, model: true },
   });
-  if (!supply) return formError("找不到该货源");
+  if (supplies.length !== supplyOfferIds.length) {
+    return formError("部分货源不存在，请重新选择");
+  }
 
   const customers = await prisma.customerLead.findMany({
     where: { id: { in: customerLeadIds } },
@@ -96,44 +110,69 @@ export async function createDealAction(
   }
 
   const actor = actorDisplayName(ctx);
-  const supplyLabel = supplyDisplayLabel(supply);
-  const customerLabels = customerLeadIds.map((id) => {
-    const c = customers.find((row) => row.id === id)!;
-    return customerDisplayLabel(c);
+  const supplyById = new Map(
+    supplies.map((s) => [s.id, supplyDisplayLabel(s)] as const),
+  );
+  const customerById = new Map(
+    customers.map((c) => [c.id, customerDisplayLabel(c)] as const),
+  );
+
+  type CreatedPair = { dealId: string; supplyOfferId: string };
+  const created = await prisma.$transaction(async (tx) => {
+    const pairs: CreatedPair[] = [];
+    for (const supplyOfferId of supplyOfferIds) {
+      const supplyLabel = supplyById.get(supplyOfferId) || "无标题货源";
+      for (const customerLeadId of customerLeadIds) {
+        const customerLabel =
+          customerById.get(customerLeadId) || "无标题客源";
+        const row = await tx.deal.create({
+          data: {
+            supplyOfferId,
+            status: "CONTINUE",
+            createdByUserId: ctx.userId,
+            participants: {
+              create: { customerLeadId },
+            },
+          },
+        });
+
+        await appendDealUpdateLog(
+          planDealCreatedLog({
+            dealId: row.id,
+            actorUserId: ctx.userId,
+            actorDisplayName: actor,
+            supplyLabel,
+            customerLabels: [customerLabel],
+          }),
+          tx,
+        );
+
+        pairs.push({ dealId: row.id, supplyOfferId });
+      }
+    }
+    return pairs;
   });
 
-  const deal = await prisma.$transaction(async (tx) => {
-    const created = await tx.deal.create({
-      data: {
-        supplyOfferId,
-        status: "CONTINUE",
-        createdByUserId: ctx.userId,
-        participants: {
-          create: customerLeadIds.map((customerLeadId) => ({ customerLeadId })),
-        },
-      },
+  for (const pair of created) {
+    revalidateDealPaths({
+      dealId: pair.dealId,
+      supplyOfferId: pair.supplyOfferId,
+      customerLeadIds,
     });
+  }
 
-    await appendDealUpdateLog(
-      planDealCreatedLog({
-        dealId: created.id,
-        actorUserId: ctx.userId,
-        actorDisplayName: actor,
-        supplyLabel,
-        customerLabels,
-      }),
-      tx,
-    );
+  if (created.length === 1) {
+    redirect(`/deals/${created[0].dealId}`);
+  }
 
-    return created;
-  });
-
-  revalidateDealPaths({
-    dealId: deal.id,
-    supplyOfferId,
-    customerLeadIds,
-  });
-  redirect(`/deals/${deal.id}`);
+  // Hub: originating customer, or the single supply when N customers from one supply
+  if (fromCustomerId) {
+    redirect(`/customers/${fromCustomerId}`);
+  }
+  if (supplyOfferIds.length === 1) {
+    redirect(`/supplies/${supplyOfferIds[0]}`);
+  }
+  redirect(`/supplies/${created[0].supplyOfferId}`);
 }
 
 export async function addDealNoteAction(
@@ -171,8 +210,14 @@ export async function addDealNoteAction(
   });
   if (!deal) return formError("找不到该洽谈");
 
+  const customerLeadId = deal.participants[0]?.customerLeadId;
+  if (!customerLeadId) {
+    return formError("该洽谈缺少客源，无法写日志");
+  }
+
   const actor = actorDisplayName(ctx);
-  const customerLeadIds = deal.participants.map((p) => p.customerLeadId);
+  // Per-customer line: sync only this supply + this one customer
+  const customerLeadIds = [customerLeadId];
 
   await prisma.$transaction(async (tx) => {
     await appendDealUpdateLog(
@@ -257,7 +302,8 @@ export async function updateDealStatusAction(
   }
 
   const actor = actorDisplayName(ctx);
-  const customerLeadIds = deal.participants.map((p) => p.customerLeadId);
+  const customerLeadId = deal.participants[0]?.customerLeadId;
+  const customerLeadIds = customerLeadId ? [customerLeadId] : [];
 
   await prisma.$transaction(async (tx) => {
     await tx.deal.update({

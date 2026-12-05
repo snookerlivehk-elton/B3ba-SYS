@@ -50,12 +50,37 @@ export default async function DealDetailPage({
 
   if (!deal) notFound();
 
+  const participant = deal.participants[0] ?? null;
   const supplyLabel = supplyDisplayLabel(deal.supplyOffer);
-  const customerLabels = deal.participants.map((p) =>
-    customerDisplayLabel(p.customerLead),
-  );
-  const header = formatDealHeader({ supplyLabel, customerLabels });
+  const customerLabel = participant
+    ? customerDisplayLabel(participant.customerLead)
+    : "（无客源）";
+  const header = formatDealHeader({
+    supplyLabel,
+    customerLabels: [customerLabel],
+  });
   const creator = deal.createdBy.name?.trim() || deal.createdBy.email;
+
+  // Sibling deal lines on the same supply = hub cards
+  const siblingDeals = await prisma.deal.findMany({
+    where: {
+      supplyOfferId: deal.supplyOfferId,
+      status: "CONTINUE",
+      id: { not: deal.id },
+    },
+    orderBy: { updatedAt: "desc" },
+    take: 12,
+    include: {
+      participants: {
+        include: {
+          customerLead: {
+            select: { id: true, title: true, companyName: true },
+          },
+        },
+        take: 1,
+      },
+    },
+  });
 
   return (
     <ShellPage
@@ -66,9 +91,9 @@ export default async function DealDetailPage({
         <Link href={`/supplies/${deal.supplyOfferId}`} className="party-back">
           ← 货源
         </Link>
-        {deal.participants[0] ? (
+        {participant ? (
           <Link
-            href={`/customers/${deal.participants[0].customerLeadId}`}
+            href={`/customers/${participant.customerLeadId}`}
             className="party-back"
           >
             ← 客源
@@ -77,22 +102,54 @@ export default async function DealDetailPage({
       </div>
 
       <section className="party-section">
-        <h2 className="party-section__title">关联</h2>
+        <h2 className="party-section__title">本条客源线</h2>
         <ul className="deal-link-list">
           <li>
             <Link href={`/supplies/${deal.supplyOffer.id}`}>
               货 · {supplyLabel}
             </Link>
           </li>
-          {deal.participants.map((p) => (
-            <li key={p.id}>
-              <Link href={`/customers/${p.customerLead.id}`}>
-                客 · {customerDisplayLabel(p.customerLead)}
+          {participant ? (
+            <li className="deal-customer-card deal-customer-card--active">
+              <Link href={`/customers/${participant.customerLead.id}`}>
+                客 · {customerLabel}
               </Link>
+              <span className="deal-customer-card__status">
+                {DEAL_STATUS_LABELS[deal.status]}
+              </span>
             </li>
-          ))}
+          ) : (
+            <li className="muted">缺少客源参与者</li>
+          )}
         </ul>
+        <p className="muted" style={{ fontSize: "0.85rem", marginTop: "0.55rem" }}>
+          写日志／改状态只作用于本客源线；勾选同步时仅镜像到关联货＋该客。
+        </p>
       </section>
+
+      {siblingDeals.length > 0 ? (
+        <section className="party-section">
+          <h2 className="party-section__title">同货其他进行中客源线</h2>
+          <ul className="party-list">
+            {siblingDeals.map((sib) => {
+              const sibCustomer = sib.participants[0]?.customerLead;
+              const sibLabel = sibCustomer
+                ? customerDisplayLabel(sibCustomer)
+                : "（无客源）";
+              return (
+                <li key={sib.id} className="deal-summary__item">
+                  <Link href={`/deals/${sib.id}`} className="deal-summary__link">
+                    <span className="deal-summary__title">客 · {sibLabel}</span>
+                    <span className="deal-summary__meta">
+                      {DEAL_STATUS_LABELS[sib.status]}
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
 
       <section className="party-section timeline-compose-sticky">
         <h2 className="party-section__title">写日志</h2>
