@@ -93,13 +93,19 @@ describe("party update-log planners", () => {
     expect(logs.every((l) => l.actorUserId === "u1")).toBe(true);
 
     const roleLog = logs.find((l) => (l.diff as { field: string }).field === "role");
-    expect(roleLog?.title).toContain("角色");
+    expect(roleLog?.title).toBe("角色 : 供货商 -> 中介人");
     expect(roleLog?.diff).toMatchObject({
       field: "role",
       from: "SUPPLIER",
       to: "INTERMEDIARY",
       changedBy: "业务用户 A",
     });
+    const nameLog = logs.find((l) => (l.diff as { field: string }).field === "name");
+    expect(nameLog?.title).toBe("名称 : 旧名 -> 新名");
+    const phoneLog = logs.find(
+      (l) => (l.diff as { field: string }).field === "contactPhone",
+    );
+    expect(phoneLog?.title).toBe("电话 : +852-1111 -> +852-2222");
   });
 
   it("plans NOTE log with free-text body and actor", () => {

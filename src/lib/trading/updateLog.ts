@@ -21,7 +21,7 @@ export type AppendUpdateLogInput = {
   diff?: Record<string, unknown> | null;
 };
 
-/** Build a TEMPLATE_NOTE_CHANGE entry title/diff. */
+/** Build a TEMPLATE_NOTE_CHANGE entry title/diff (not a timeline NOTE body). */
 export function buildTemplateNoteChange(args: {
   actorDisplayName: string;
   from: string | null | undefined;
@@ -29,11 +29,12 @@ export function buildTemplateNoteChange(args: {
 }): Pick<AppendUpdateLogInput, "eventType" | "title" | "diff"> {
   return {
     eventType: "TEMPLATE_NOTE_CHANGE",
-    title: templateNoteChangeTitle(args.actorDisplayName),
+    title: templateNoteChangeTitle(args.from, args.to),
     diff: {
       field: "templateNote",
       from: args.from ?? null,
       to: args.to ?? null,
+      changedBy: args.actorDisplayName,
     },
   };
 }
@@ -202,6 +203,35 @@ export function planSupplyFieldChangeLogs(args: {
       },
     };
   });
+}
+
+/** Per-field package diffs (MOQ / price / currency / label). */
+export function planSupplyPackageChangeLogs(args: {
+  supplyOfferId: string;
+  actorUserId: string;
+  actorDisplayName: string;
+  changes: Array<{
+    field: string;
+    from: string | null;
+    to: string | null;
+    title: string;
+  }>;
+}): AppendUpdateLogInput[] {
+  return args.changes.map((change) => ({
+    subjectType: "SUPPLY_OFFER" as const,
+    supplyOfferId: args.supplyOfferId,
+    eventType: "FIELD_CHANGE" as const,
+    actorUserId: args.actorUserId,
+    actorDisplayName: args.actorDisplayName,
+    title: change.title,
+    body: null,
+    diff: {
+      field: change.field,
+      from: change.from,
+      to: change.to,
+      changedBy: args.actorDisplayName,
+    },
+  }));
 }
 
 export function planSupplyNoteLog(args: {

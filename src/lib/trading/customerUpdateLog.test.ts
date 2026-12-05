@@ -81,7 +81,8 @@ describe("customer update-log planners", () => {
     });
     expect(logs).toHaveLength(1);
     expect(logs[0].eventType).toBe("TEMPLATE_NOTE_CHANGE");
-    expect(logs[0].title).toMatch(/备注 changed by/);
+    expect(logs[0].title).toBe("模版备注 : 旧备注 -> 新备注");
+    expect(logs[0].body).toBeNull();
   });
 
   it("plans status change as STATUS_CHANGE", () => {
@@ -106,7 +107,27 @@ describe("customer update-log planners", () => {
     });
     expect(logs).toHaveLength(1);
     expect(logs[0].eventType).toBe("STATUS_CHANGE");
-    expect(logs[0].title).toContain("实客");
+    expect(logs[0].title).toBe("状态 : 一般 -> 实客");
+  });
+
+  it("plans quantity field change as 数量下限 : 1 -> 8", () => {
+    const before = leadStub({
+      id: "c1",
+      partyId: "p1",
+      status: "GENERAL",
+      createdByUserId: "u1",
+      title: "需求 A",
+      quantityMin: 1,
+    });
+    const after = customerValuesFromForm({
+      partyId: "p1",
+      status: "GENERAL",
+      title: "需求 A",
+      quantityMin: 8,
+    });
+    const changes = buildCustomerFieldChanges(before, after);
+    expect(changes).toHaveLength(1);
+    expect(changes[0].title).toBe("数量下限 : 1 -> 8");
   });
 
   it("plans NOTE log with body", () => {

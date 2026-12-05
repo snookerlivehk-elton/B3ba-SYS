@@ -12,6 +12,7 @@ import {
 import { evaluateSaveGate } from "@/lib/trading/saveGate";
 import {
   buildSupplyFieldChanges,
+  buildSupplyPackageChanges,
   packageHasData,
   packageValuesFromForm,
   parseSupplyStatus,
@@ -23,6 +24,7 @@ import {
   planSupplyCreatedLog,
   planSupplyFieldChangeLogs,
   planSupplyNoteLog,
+  planSupplyPackageChangeLogs,
 } from "@/lib/trading/updateLog";
 
 export type SupplyActionState = {
@@ -207,17 +209,22 @@ export async function updateSupplyAction(
   const pkg = packageValuesFromForm(formData);
   const existingPrimary = existing.packages[0] ?? null;
   const submittedPackage = packageHasData(pkg);
-  const packageChanged =
-    submittedPackage &&
-    (!existingPrimary ||
-      String(existingPrimary.moq ?? "") !== String(pkg.moq ?? "") ||
-      String(existingPrimary.unitPriceAmount ?? "") !==
-        String(pkg.unitPriceAmount ?? "") ||
-      (existingPrimary.currency || "CNY") !== (pkg.currency || "CNY") ||
-      (existingPrimary.label ?? null) !== (pkg.label ?? null));
+  const existingPkg = existingPrimary
+    ? {
+        moq: existingPrimary.moq,
+        unitPriceAmount: existingPrimary.unitPriceAmount,
+        currency: existingPrimary.currency,
+        label: existingPrimary.label,
+      }
+    : null;
   const clearPackage =
     !submittedPackage && existing.packages.length > 0 && formData.has("packageMoq");
-  const replacePackage = packageChanged || clearPackage;
+  const nextPkg = submittedPackage ? pkg : clearPackage ? null : existingPkg;
+  const packageChanges =
+    submittedPackage || clearPackage
+      ? buildSupplyPackageChanges(existingPkg, nextPkg)
+      : [];
+  const replacePackage = packageChanges.length > 0;
   const packagesForGate = submittedPackage
     ? [pkg]
     : clearPackage
@@ -267,12 +274,20 @@ export async function updateSupplyAction(
   }
 
   const actor = actorDisplayName(ctx);
-  const logs = planSupplyFieldChangeLogs({
-    supplyOfferId,
-    actorUserId: ctx.userId,
-    actorDisplayName: actor,
-    changes,
-  });
+  const logs = [
+    ...planSupplyFieldChangeLogs({
+      supplyOfferId,
+      actorUserId: ctx.userId,
+      actorDisplayName: actor,
+      changes,
+    }),
+    ...planSupplyPackageChangeLogs({
+      supplyOfferId,
+      actorUserId: ctx.userId,
+      actorDisplayName: actor,
+      changes: packageChanges,
+    }),
+  ];
 
   await prisma.$transaction(async (tx) => {
     await tx.supplyOffer.update({
@@ -310,25 +325,6 @@ export async function updateSupplyAction(
           },
         });
       }
-      await appendUpdateLog(
-        {
-          subjectType: "SUPPLY_OFFER",
-          supplyOfferId,
-          eventType: "FIELD_CHANGE",
-          actorUserId: ctx.userId,
-          actorDisplayName: actor,
-          title: submittedPackage ? "套餐资料已更新" : "套餐资料已清除",
-          body: null,
-          diff: {
-            field: "packages",
-            moq: submittedPackage ? pkg.moq : null,
-            unitPriceAmount: submittedPackage ? pkg.unitPriceAmount : null,
-            currency: submittedPackage ? pkg.currency : null,
-            changedBy: actor,
-          },
-        },
-        tx,
-      );
     }
 
     for (const log of logs) {

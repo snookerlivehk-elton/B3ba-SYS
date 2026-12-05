@@ -1,6 +1,7 @@
 import type { SupplyOffer, SupplyStatus } from "@prisma/client";
 import { SUPPLY_STATUS_LABELS } from "./statusLabels";
 import { normalizeOptionalText } from "./partyFields";
+import { displayLogValue, formatFieldDiffTitle } from "./logDiffFormat";
 
 export const SUPPLY_EDITABLE_FIELDS = [
   "partyId",
@@ -124,9 +125,11 @@ export function buildSupplyFieldChanges(
       from,
       to,
       label,
-      title: isTemplateNote
-        ? label
-        : `${label}：${formatSupplyFieldValue(field, fromRaw as never, partyNameById)} → ${formatSupplyFieldValue(field, toRaw as never, partyNameById)}`,
+      title: formatFieldDiffTitle(
+        label,
+        formatSupplyFieldValue(field, fromRaw as never, partyNameById),
+        formatSupplyFieldValue(field, toRaw as never, partyNameById),
+      ),
       isTemplateNote,
       isStatus,
     });
@@ -183,4 +186,52 @@ export function packageHasData(pkg: SupplyPackageFormValues): boolean {
     Boolean(pkg.label) ||
     (Boolean(pkg.currency) && pkg.currency !== "CNY")
   );
+}
+
+export const SUPPLY_PACKAGE_FIELD_LABELS = {
+  label: "套餐标签",
+  moq: "套餐MOQ",
+  unitPriceAmount: "套餐单价",
+  currency: "套餐币种",
+} as const;
+
+export type SupplyPackageFieldChange = {
+  field: "package.label" | "package.moq" | "package.unitPriceAmount" | "package.currency";
+  from: string | null;
+  to: string | null;
+  title: string;
+};
+
+const PACKAGE_DIFF_FIELDS = [
+  "label",
+  "moq",
+  "unitPriceAmount",
+  "currency",
+] as const;
+
+/** Diff the optional price-package row for update-log entries. `after: null` = cleared. */
+export function buildSupplyPackageChanges(
+  before: SupplyPackageFormValues | null,
+  after: SupplyPackageFormValues | null,
+): SupplyPackageFieldChange[] {
+  const changes: SupplyPackageFieldChange[] = [];
+  for (const field of PACKAGE_DIFF_FIELDS) {
+    const fromRaw = before?.[field] ?? null;
+    const toRaw = after?.[field] ?? null;
+    const from = fromRaw == null ? null : String(fromRaw);
+    const to = toRaw == null ? null : String(toRaw);
+    if (from === to) continue;
+    const label = SUPPLY_PACKAGE_FIELD_LABELS[field];
+    changes.push({
+      field: `package.${field}`,
+      from,
+      to,
+      title: formatFieldDiffTitle(
+        label,
+        displayLogValue(from),
+        displayLogValue(to),
+      ),
+    });
+  }
+  return changes;
 }

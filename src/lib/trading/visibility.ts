@@ -6,6 +6,7 @@
 
 import type { TradingContext } from "@/lib/auth/types";
 import { canViewRecords } from "./permissions";
+import { displayLogValue, formatFieldDiffTitle } from "./logDiffFormat";
 
 export type LeadLike = Record<string, unknown> & {
   id: string;
@@ -64,7 +65,17 @@ export function projectPartyForViewer(
   return { ...party };
 }
 
-/** Template-note change log title helper (≠ timeline NOTE body). */
-export function templateNoteChangeTitle(actorDisplayName: string): string {
-  return `备注 changed by ${actorDisplayName}`;
+/**
+ * Template-note change log title (≠ timeline NOTE body).
+ * Event type stays TEMPLATE_NOTE_CHANGE; actor lives in timeline meta.
+ */
+export function templateNoteChangeTitle(
+  from: string | null | undefined,
+  to: string | null | undefined,
+): string {
+  return formatFieldDiffTitle(
+    "模版备注",
+    displayLogValue(from),
+    displayLogValue(to),
+  );
 }

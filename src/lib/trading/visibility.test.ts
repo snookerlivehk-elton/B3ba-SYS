@@ -76,15 +76,20 @@ describe("visibility (2026-12-05 public default)", () => {
     expect(projected.contactPhone).toBe("+852-90000000");
   });
 
-  it("formats template-note change titles separately from timeline NOTE", () => {
-    expect(templateNoteChangeTitle("业务用户 A")).toBe("备注 changed by 业务用户 A");
+  it("formats template-note change titles as before → after, not a timeline NOTE", () => {
+    expect(templateNoteChangeTitle("旧", "新")).toBe("模版备注 : 旧 -> 新");
     const built = buildTemplateNoteChange({
       actorDisplayName: "业务用户 A",
       from: "旧",
       to: "新",
     });
     expect(built.eventType).toBe("TEMPLATE_NOTE_CHANGE");
-    expect(built.title).toBe("备注 changed by 业务用户 A");
-    expect(built.diff).toEqual({ field: "templateNote", from: "旧", to: "新" });
+    expect(built.title).toBe("模版备注 : 旧 -> 新");
+    expect(built.diff).toEqual({
+      field: "templateNote",
+      from: "旧",
+      to: "新",
+      changedBy: "业务用户 A",
+    });
   });
 });
