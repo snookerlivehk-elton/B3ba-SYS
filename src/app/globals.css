@@ -1495,6 +1495,39 @@ textarea.field__control {
   border-bottom: none;
 }
 
+/* AI document export — stacked full-width touch targets (mobile-first) */
+.doc-export-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  margin-top: 1rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid #e2e8f0;
+}
+
+.doc-export-row__label {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #334155;
+}
+
+.doc-export-form {
+  display: block;
+  width: 100%;
+  margin: 0;
+}
+
+.doc-export-btn {
+  width: 100%;
+  min-height: 3rem;
+  text-align: center;
+  text-decoration: none;
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
 @media (min-width: 640px) {
   .supply-field-row {
     grid-template-columns: 1fr 1fr;

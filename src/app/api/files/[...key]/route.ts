@@ -36,11 +36,17 @@ export async function GET(
     contentType = "image/jpeg";
   else if (lower.endsWith(".webp")) contentType = "image/webp";
   else if (lower.endsWith(".txt")) contentType = "text/plain; charset=utf-8";
+  else if (lower.endsWith(".docx"))
+    contentType =
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
   const fileName = key.split("/").pop() || "file";
-  const disposition = lower.endsWith(".pdf")
-    ? `inline; filename*=UTF-8''${encodeURIComponent(fileName)}`
-    : undefined;
+  const disposition =
+    lower.endsWith(".pdf")
+      ? `inline; filename*=UTF-8''${encodeURIComponent(fileName)}`
+      : lower.endsWith(".docx")
+        ? `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`
+        : undefined;
 
   return new NextResponse(new Uint8Array(buf), {
     status: 200,

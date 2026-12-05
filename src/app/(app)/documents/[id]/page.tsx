@@ -134,6 +134,8 @@ export default async function DocumentDraftPage({
         canEdit={canEditRecords(ctx)}
         pdfUrl={draft.pdfFileUrl}
         pdfFileName={draft.pdfFileName}
+        docxUrl={draft.docxFileUrl}
+        docxFileName={draft.docxFileName}
         versions={draft.versions.map((v) => ({
           id: v.id,
           revision: v.revision,

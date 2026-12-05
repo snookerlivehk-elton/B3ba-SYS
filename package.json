@@ -23,6 +23,7 @@
   "dependencies": {
     "@prisma/client": "^6.19.0",
     "bcryptjs": "^3.0.3",
+    "docx": "^9.16.2",
     "jose": "^6.2.19",
     "next": "15.5.29",
     "pdfjs-dist": "^4.10.38",
