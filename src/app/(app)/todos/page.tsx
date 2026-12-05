@@ -5,7 +5,6 @@ import { prisma } from "@/lib/db";
 import { requireTradingContext } from "@/lib/auth/require";
 import {
   CUSTOMER_STATUS_LABELS,
-  PARTY_ROLE_LABELS,
   SUPPLY_STATUS_LABELS,
 } from "@/lib/trading/statusLabels";
 import {
@@ -86,7 +85,7 @@ export default async function TodosPage({
         brand: true,
         model: true,
         goodsForm: true,
-        party: { select: { name: true, role: true } },
+        party: { select: { name: true } },
         createdBy: { select: { name: true, email: true } },
       },
     }),
@@ -100,7 +99,7 @@ export default async function TodosPage({
         createdAt: true,
         title: true,
         companyName: true,
-        party: { select: { name: true, role: true } },
+        party: { select: { name: true } },
         createdBy: { select: { name: true, email: true } },
       },
     }),
@@ -115,7 +114,7 @@ export default async function TodosPage({
             title: true,
             brand: true,
             model: true,
-            party: { select: { name: true, role: true } },
+            party: { select: { name: true } },
           },
         },
         customerLead: {
@@ -123,7 +122,7 @@ export default async function TodosPage({
             id: true,
             title: true,
             companyName: true,
-            party: { select: { name: true, role: true } },
+            party: { select: { name: true } },
           },
         },
       },
@@ -252,9 +251,7 @@ export default async function TodosPage({
                       </div>
                       <div className="party-card__meta">
                         {subject}
-                        {party
-                          ? ` · ${party.name}（${PARTY_ROLE_LABELS[party.role]}）`
-                          : null}
+                        {party ? ` · ${party.name}` : null}
                       </div>
                       <div className="party-card__sub">
                         建立者 {creator}
@@ -320,9 +317,7 @@ export default async function TodosPage({
                         ) : null}
                       </div>
                       <div className="party-card__meta">
-                        {party
-                          ? `${party.name}（${PARTY_ROLE_LABELS[party.role]}）`
-                          : null}
+                        {party ? party.name : null}
                       </div>
                       <div className="party-card__sub">
                         发起人 {creatorName} · 上次活动{" "}

@@ -16,7 +16,7 @@ enum AppRole {
   USER
 }
 
-/// 供貨商｜中介人
+/// Legacy party role — optional / hidden in MVP (contacts only; no UI)
 enum PartyRole {
   SUPPLIER
   INTERMEDIARY
@@ -186,19 +186,22 @@ model SystemConfig {
   updatedAt DateTime @updatedAt
 }
 
-/// 供貨商／中介人名單（Party）
+/// 聯絡人名單（Party）— MVP contacts only；role 可選／隱藏
 model Party {
-  id              String    @id @default(uuid())
-  role            PartyRole
+  id              String     @id @default(uuid())
+  /// Legacy; optional + hidden from UI (MVP abolishes supplier/intermediary distinction)
+  role            PartyRole?
   name            String
   contactName     String?
   contactPhone    String?
   contactEmail    String?
   address         String?
+  /// Card-level remarks（备注）≠ timeline NOTE
+  remarks         String?
   createdByUserId String
   lastTimelineAt  DateTime?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
 
   createdBy       User                   @relation("PartyCreator", fields: [createdByUserId], references: [id])
   supplies        SupplyOffer[]
@@ -206,7 +209,7 @@ model Party {
   timelineEntries TradingTimelineEntry[]
   attachments     TradingAttachment[]
 
-  @@index([role, name])
+  @@index([name])
   @@index([createdByUserId])
   @@index([lastTimelineAt])
 }

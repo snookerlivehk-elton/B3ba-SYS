@@ -14,7 +14,7 @@ export default async function NewPartyPage() {
   return (
     <ShellPage
       title="建立联络人"
-      description="选择角色：供货商或中介人，填写联络栏位。建立后写入更新日志。"
+      description="填写名称与联络栏位；备注可选。建立后写入更新日志。"
     >
       <Link href="/parties" className="party-back">
         ← 返回名单

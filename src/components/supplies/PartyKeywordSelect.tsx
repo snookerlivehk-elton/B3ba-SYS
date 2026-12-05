@@ -1,15 +1,28 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { PartyRole } from "@prisma/client";
-import { PARTY_ROLE_LABELS } from "@/lib/trading/statusLabels";
 
 export type PartyOption = {
   id: string;
   name: string;
-  role: PartyRole;
   contactName?: string | null;
+  contactPhone?: string | null;
+  contactEmail?: string | null;
 };
+
+function partySearchHaystack(p: PartyOption): string {
+  return [p.name, p.contactName, p.contactPhone, p.contactEmail]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+}
+
+function partyOptionLabel(p: PartyOption): string {
+  const bits = [p.name];
+  if (p.contactName) bits.push(p.contactName);
+  if (p.contactPhone) bits.push(p.contactPhone);
+  return bits.join(" · ");
+}
 
 export function PartyKeywordSelect({
   parties,
@@ -30,12 +43,10 @@ export function PartyKeywordSelect({
   const filtered = useMemo(() => {
     const q = keyword.trim().toLowerCase();
     if (!q) return parties;
+    const tokens = q.split(/\s+/).filter(Boolean);
     return parties.filter((p) => {
-      const hay = [p.name, p.contactName, PARTY_ROLE_LABELS[p.role]]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-      return hay.includes(q);
+      const hay = partySearchHaystack(p);
+      return tokens.every((token) => hay.includes(token));
     });
   }, [parties, keyword]);
 
@@ -44,16 +55,12 @@ export function PartyKeywordSelect({
   if (readOnly) {
     return (
       <label className="field">
-        <span className="field__label">Party（供货商／中介人） *</span>
+        <span className="field__label">联络人 *</span>
         <input type="hidden" name={name} value={selectedId} />
         <input
           readOnly
           className="field__control"
-          value={
-            selected
-              ? `${selected.name}（${PARTY_ROLE_LABELS[selected.role]}）`
-              : "（未选择）"
-          }
+          value={selected ? partyOptionLabel(selected) : "（未选择）"}
         />
       </label>
     );
@@ -61,15 +68,16 @@ export function PartyKeywordSelect({
 
   return (
     <div className="field">
-      <span className="field__label">Party（供货商／中介人） *</span>
+      <span className="field__label">联络人 *</span>
       <input
         type="search"
         value={keyword}
         onChange={(e) => setKeyword(e.target.value)}
-        placeholder="关键字筛选名称／联络人／角色"
+        placeholder="模糊搜名称／联络人／电话／电邮"
         className="field__control"
         autoComplete="off"
-        aria-label="Party 关键字筛选"
+        enterKeyHint="search"
+        aria-label="联络人关键字筛选"
       />
       <select
         name={name}
@@ -82,14 +90,14 @@ export function PartyKeywordSelect({
         <option value="">请选择…</option>
         {filtered.map((p) => (
           <option key={p.id} value={p.id}>
-            {p.name}（{PARTY_ROLE_LABELS[p.role]}）
-            {p.contactName ? ` · ${p.contactName}` : ""}
+            {partyOptionLabel(p)}
+            {p.contactEmail ? ` · ${p.contactEmail}` : ""}
           </option>
         ))}
       </select>
       {filtered.length === 0 ? (
         <p className="muted" style={{ marginTop: "0.35rem" }}>
-          无匹配联络人。请先到「供货商·中介人」建立。
+          无匹配联络人。请先到「联络人」建立。
         </p>
       ) : null}
     </div>

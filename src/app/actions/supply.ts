@@ -76,7 +76,7 @@ export async function createSupplyAction(
     currency: values.currency,
   });
 
-  if (!values.partyId) return formError("请选择 Party（供货商／中介人）");
+  if (!values.partyId) return formError("请选择联络人");
 
   const party = await prisma.party.findUnique({ where: { id: values.partyId } });
   if (!party) return formError("找不到所选 Party");
@@ -201,7 +201,7 @@ export async function updateSupplyAction(
     currency: values.currency,
   });
 
-  if (!values.partyId) return formError("请选择 Party（供货商／中介人）");
+  if (!values.partyId) return formError("请选择联络人");
 
   const existing = await prisma.supplyOffer.findUnique({
     where: { id: supplyOfferId },

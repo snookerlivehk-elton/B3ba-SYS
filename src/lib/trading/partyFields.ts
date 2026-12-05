@@ -1,34 +1,33 @@
-import type { Party, PartyRole } from "@prisma/client";
-import { PARTY_ROLE_LABELS } from "./statusLabels";
+import type { Party } from "@prisma/client";
 import { formatFieldDiffTitle } from "./logDiffFormat";
 
 export const PARTY_EDITABLE_FIELDS = [
-  "role",
   "name",
   "contactName",
   "contactPhone",
   "contactEmail",
   "address",
+  "remarks",
 ] as const;
 
 export type PartyEditableField = (typeof PARTY_EDITABLE_FIELDS)[number];
 
 export type PartyEditableValues = {
-  role: PartyRole;
   name: string;
   contactName: string | null;
   contactPhone: string | null;
   contactEmail: string | null;
   address: string | null;
+  remarks: string | null;
 };
 
 export const PARTY_FIELD_LABELS: Record<PartyEditableField, string> = {
-  role: "角色",
   name: "名称",
   contactName: "联络人",
   contactPhone: "电话",
   contactEmail: "电邮",
   address: "地址",
+  remarks: "备注",
 };
 
 export function normalizeOptionalText(value: unknown): string | null {
@@ -39,12 +38,9 @@ export function normalizeOptionalText(value: unknown): string | null {
 
 export function formatPartyFieldValue(
   field: PartyEditableField,
-  value: string | PartyRole | null | undefined,
+  value: string | null | undefined,
 ): string {
   if (value == null || value === "") return "（空）";
-  if (field === "role") {
-    return PARTY_ROLE_LABELS[value as PartyRole] ?? String(value);
-  }
   return String(value);
 }
 
@@ -84,25 +80,20 @@ export function buildPartyFieldChanges(
   return changes;
 }
 
-export function parsePartyRole(value: unknown): PartyRole | null {
-  if (value === "SUPPLIER" || value === "INTERMEDIARY") return value;
-  return null;
-}
-
 export function partyValuesFromForm(input: {
-  role: PartyRole;
   name: string;
   contactName?: string | null;
   contactPhone?: string | null;
   contactEmail?: string | null;
   address?: string | null;
+  remarks?: string | null;
 }): PartyEditableValues {
   return {
-    role: input.role,
     name: input.name.trim(),
     contactName: normalizeOptionalText(input.contactName),
     contactPhone: normalizeOptionalText(input.contactPhone),
     contactEmail: normalizeOptionalText(input.contactEmail),
     address: normalizeOptionalText(input.address),
+    remarks: normalizeOptionalText(input.remarks),
   };
 }

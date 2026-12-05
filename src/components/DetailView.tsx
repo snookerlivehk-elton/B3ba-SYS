@@ -1,7 +1,5 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { PARTY_ROLE_LABELS } from "@/lib/trading/statusLabels";
-import type { PartyRole } from "@prisma/client";
 
 function displayValue(value?: ReactNode): ReactNode {
   if (value == null) return "—";
@@ -31,20 +29,17 @@ export function DetailViewList({ children }: { children: ReactNode }) {
 
 export function DetailPartyValue({
   name,
-  role,
   href,
 }: {
   name: string;
-  role: PartyRole;
   href?: string;
 }) {
-  const label = `${name}（${PARTY_ROLE_LABELS[role]}）`;
   if (href) {
     return (
       <Link href={href} className="detail-view__link">
-        {label}
+        {name}
       </Link>
     );
   }
-  return <>{label}</>;
+  return <>{name}</>;
 }

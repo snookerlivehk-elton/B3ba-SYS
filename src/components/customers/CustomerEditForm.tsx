@@ -5,7 +5,6 @@ import type {
   CustomerLead,
   CustomerStatus,
   PackageTag,
-  PartyRole,
 } from "@prisma/client";
 import {
   updateCustomerAction,
@@ -50,7 +49,7 @@ export function CustomerEditForm({
   >;
   parties: PartyOption[];
   canEdit: boolean;
-  party: { id: string; name: string; role: PartyRole };
+  party: { id: string; name: string };
   lexicon: FieldLexicon;
   currencies: string[];
 }) {
@@ -74,7 +73,6 @@ export function CustomerEditForm({
             value={
               <DetailPartyValue
                 name={party.name}
-                role={party.role}
                 href={partyDetailHref(party.id, {
                   from: "customer",
                   fromId: lead.id,

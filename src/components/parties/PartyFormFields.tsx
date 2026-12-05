@@ -1,13 +1,10 @@
-import type { PartyRole } from "@prisma/client";
-import { PARTY_ROLE_LABELS } from "@/lib/trading/statusLabels";
-
 export type PartyFormDefaults = {
-  role?: PartyRole;
   name?: string;
   contactName?: string | null;
   contactPhone?: string | null;
   contactEmail?: string | null;
   address?: string | null;
+  remarks?: string | null;
 };
 
 export function PartyFormFields({
@@ -19,22 +16,6 @@ export function PartyFormFields({
 }) {
   return (
     <>
-      <label className="field">
-        <span className="field__label">角色 *</span>
-        <select
-          name="role"
-          required
-          disabled={readOnly}
-          defaultValue={defaults?.role ?? "SUPPLIER"}
-          className="field__control"
-        >
-          {(Object.keys(PARTY_ROLE_LABELS) as PartyRole[]).map((role) => (
-            <option key={role} value={role}>
-              {PARTY_ROLE_LABELS[role]}
-            </option>
-          ))}
-        </select>
-      </label>
       <label className="field">
         <span className="field__label">名称 *</span>
         <input
@@ -66,6 +47,7 @@ export function PartyFormFields({
           defaultValue={defaults?.contactPhone ?? ""}
           className="field__control"
           autoComplete="tel"
+          inputMode="tel"
         />
       </label>
       <label className="field">
@@ -77,6 +59,7 @@ export function PartyFormFields({
           defaultValue={defaults?.contactEmail ?? ""}
           className="field__control"
           autoComplete="email"
+          inputMode="email"
         />
       </label>
       <label className="field">
@@ -87,6 +70,17 @@ export function PartyFormFields({
           defaultValue={defaults?.address ?? ""}
           rows={3}
           className="field__control"
+        />
+      </label>
+      <label className="field">
+        <span className="field__label">备注</span>
+        <textarea
+          name="remarks"
+          readOnly={readOnly}
+          defaultValue={defaults?.remarks ?? ""}
+          rows={3}
+          className="field__control"
+          placeholder="联络备注（变更写入更新日志）"
         />
       </label>
     </>

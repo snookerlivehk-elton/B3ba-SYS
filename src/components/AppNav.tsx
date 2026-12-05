@@ -7,7 +7,7 @@ import { roleLabel } from "@/lib/trading/permissions";
 const links = [
   { href: "/supplies", label: "货源" },
   { href: "/customers", label: "客源" },
-  { href: "/parties", label: "供货商·中介人" },
+  { href: "/parties", label: "联络人" },
   { href: "/todos", label: "待办" },
 ] as const;
 
