@@ -1,7 +1,11 @@
 import { accessSync, constants } from "fs";
 import path from "path";
 import type { SpecBomRow } from "@/lib/trading/specBom";
-import { isCollectionFont, resolveCjkFontPath } from "./font";
+import {
+  collectionFontFace,
+  isCollectionFont,
+  resolveCjkFontPath,
+} from "./font";
 
 export type SpecBomPdfInput = {
   /** Display brand in header — locked: VH systems */
@@ -85,8 +89,7 @@ export async function buildSpecBomPdf(input: SpecBomPdfInput): Promise<Buffer> {
 
     try {
       if (isCollectionFont(fontPath)) {
-        // WenQuanYi Micro Hei is the usual face name in wqy-microhei.ttc
-        doc.registerFont("CJK", fontPath, "WenQuanYi Micro Hei");
+        doc.registerFont("CJK", fontPath, collectionFontFace(fontPath));
       } else {
         doc.registerFont("CJK", fontPath);
       }
