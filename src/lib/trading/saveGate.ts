@@ -1,32 +1,31 @@
 /**
- * PDF §5.2b Save Gate for SupplyOffer.
- * G1–G3 hard-block save; other missing fields → isIncomplete + badge.
+ * PDF §5.2b Save Gate for SupplyOffer (field overhaul 2026-12-05).
+ * G1 packageTag；G2 brand OR model；G3 qty OR moq；tradeLocations hard.
+ * Other missing → isIncomplete + badge.
  */
 
-export type SaveGateHardCode = "G1" | "G2" | "G3";
+import type { PackageTag } from "@prisma/client";
 
-export type SaveGatePackageInput = {
-  moq?: number | null;
-  unitPriceAmount?: number | null;
-  currency?: string | null;
-};
+export type SaveGateHardCode = "G1" | "G2" | "G3" | "G4";
 
 export type SaveGateInput = {
-  goodsForm?: string | null;
+  packageTag?: PackageTag | null;
   brand?: string | null;
   model?: string | null;
   quantityAvailable?: number | null;
-  title?: string | null;
-  originRegion?: string | null;
-  originCity?: string | null;
-  deliveryRegion?: string | null;
-  deliveryCity?: string | null;
-  goodsCondition?: string | null;
-  packages?: SaveGatePackageInput[];
+  moq?: number | null;
+  tradeLocations?: string[] | null;
+  nicLabel?: string | null;
+  paymentMethods?: string[] | null;
+  currency?: string | null;
+  cost?: number | null;
+  quote?: number | null;
+  offlineCollect?: boolean | null;
+  templateNote?: string | null;
 };
 
 export type SaveGateResult = {
-  /** False when any of G1–G3 fail — do not persist. */
+  /** False when any hard rule fails — do not persist. */
   canSave: boolean;
   hardFailures: SaveGateHardCode[];
   hardMessages: string[];
@@ -43,15 +42,19 @@ function positiveNumber(value: number | null | undefined): boolean {
   return typeof value === "number" && Number.isFinite(value) && value > 0;
 }
 
-/** Evaluate §5.2b G1–G3 + soft incompleteness checklist. */
+function hasItems(values: string[] | null | undefined): boolean {
+  return Boolean(values && values.some((v) => hasText(v)));
+}
+
+/** Evaluate §5.2b-aligned hard gate + soft incompleteness checklist. */
 export function evaluateSaveGate(input: SaveGateInput): SaveGateResult {
   const hardFailures: SaveGateHardCode[] = [];
   const hardMessages: string[] = [];
 
-  // G1: goodsForm required
-  if (!hasText(input.goodsForm)) {
+  // G1: packageTag (现货／期货) — replaces legacy goodsForm
+  if (input.packageTag !== "SPOT" && input.packageTag !== "FORWARD") {
     hardFailures.push("G1");
-    hardMessages.push("G1：请填写货品形态（goodsForm）");
+    hardMessages.push("G1：请选择套餐标签（现货／期货）");
   }
 
   // G2: brand OR model
@@ -60,29 +63,26 @@ export function evaluateSaveGate(input: SaveGateInput): SaveGateResult {
     hardMessages.push("G2：品牌或型号至少填一项");
   }
 
-  // G3: quantityAvailable > 0 OR any package moq > 0
-  const packages = input.packages ?? [];
-  const hasQty = positiveNumber(input.quantityAvailable);
-  const hasMoq = packages.some((p) => positiveNumber(p.moq));
-  if (!hasQty && !hasMoq) {
+  // G3: quantityAvailable > 0 OR moq > 0
+  if (!positiveNumber(input.quantityAvailable) && !positiveNumber(input.moq)) {
     hardFailures.push("G3");
-    hardMessages.push("G3：可售数量 > 0，或任一套餐 MOQ > 0");
+    hardMessages.push("G3：可售数量 > 0，或 MOQ > 0");
+  }
+
+  // G4: tradeLocations* required
+  if (!hasItems(input.tradeLocations)) {
+    hardFailures.push("G4");
+    hardMessages.push("G4：请至少选择一个交易地点");
   }
 
   const missingFields: string[] = [];
-  if (!hasText(input.title)) missingFields.push("title");
-  if (!hasText(input.originRegion) && !hasText(input.originCity)) {
-    missingFields.push("origin");
-  }
-  if (!hasText(input.deliveryRegion) && !hasText(input.deliveryCity)) {
-    missingFields.push("delivery");
-  }
-  if (!hasText(input.goodsCondition)) missingFields.push("goodsCondition");
-  if (packages.length === 0) {
-    missingFields.push("packages");
-  } else if (!packages.some((p) => positiveNumber(p.unitPriceAmount))) {
-    missingFields.push("unitPrice");
-  }
+  if (!hasText(input.nicLabel)) missingFields.push("nicLabel");
+  if (!hasItems(input.paymentMethods)) missingFields.push("paymentMethods");
+  if (!hasText(input.currency)) missingFields.push("currency");
+  if (!positiveNumber(input.cost)) missingFields.push("cost");
+  if (!positiveNumber(input.quote)) missingFields.push("quote");
+  if (input.offlineCollect == null) missingFields.push("offlineCollect");
+  if (!hasText(input.templateNote)) missingFields.push("templateNote");
 
   return {
     canSave: hardFailures.length === 0,

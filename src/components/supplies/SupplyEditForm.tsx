@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import type { PartyRole, SupplyOffer, SupplyStatus } from "@prisma/client";
+import type { PackageTag, PartyRole, SupplyOffer, SupplyStatus } from "@prisma/client";
 import {
   updateSupplyAction,
   type SupplyActionState,
@@ -11,6 +11,8 @@ import {
   DetailViewList,
   DetailViewRow,
 } from "@/components/DetailView";
+import type { FieldLexicon } from "@/lib/trading/fieldLexicon";
+import { PACKAGE_TAG_LABELS } from "@/lib/trading/packageTag";
 import { partyDetailHref } from "@/lib/trading/partyReturnNav";
 import { SUPPLY_STATUS_LABELS } from "@/lib/trading/statusLabels";
 import { SupplyFormFields } from "./SupplyFormFields";
@@ -22,35 +24,35 @@ export function SupplyEditForm({
   offer,
   parties,
   canEdit,
-  packageDefaults,
   party,
+  lexicon,
+  currencies,
 }: {
   offer: Pick<
     SupplyOffer,
     | "id"
     | "partyId"
     | "status"
+    | "packageTag"
     | "title"
-    | "goodsForm"
+    | "tradeLocations"
     | "brand"
     | "model"
+    | "nicLabel"
     | "quantityAvailable"
-    | "originRegion"
-    | "originCity"
-    | "deliveryRegion"
-    | "deliveryCity"
-    | "goodsCondition"
+    | "moq"
+    | "paymentMethods"
+    | "currency"
+    | "cost"
+    | "quote"
+    | "offlineCollect"
     | "templateNote"
   >;
   parties: PartyOption[];
   canEdit: boolean;
-  packageDefaults?: {
-    moq?: number | null;
-    unitPriceAmount?: number | null;
-    currency?: string | null;
-    label?: string | null;
-  };
   party: { id: string; name: string; role: PartyRole };
+  lexicon: FieldLexicon;
+  currencies: string[];
 }) {
   const [editing, setEditing] = useState(false);
   const [formKey, setFormKey] = useState(0);
@@ -61,16 +63,12 @@ export function SupplyEditForm({
   }, [state]);
 
   if (!editing) {
-    const origin = [offer.originRegion, offer.originCity]
-      .filter(Boolean)
-      .join(" · ");
-    const delivery = [offer.deliveryRegion, offer.deliveryCity]
-      .filter(Boolean)
-      .join(" · ");
-    const unitPrice =
-      packageDefaults?.unitPriceAmount != null
-        ? `${packageDefaults.unitPriceAmount} ${packageDefaults.currency || "CNY"}`
+    const quote =
+      offer.quote != null
+        ? `${offer.quote} ${offer.currency || "CNY"}`
         : null;
+    const cost =
+      offer.cost != null ? `${offer.cost} ${offer.currency || "CNY"}` : null;
 
     return (
       <>
@@ -92,17 +90,35 @@ export function SupplyEditForm({
             label="状态"
             value={SUPPLY_STATUS_LABELS[offer.status as SupplyStatus]}
           />
+          <DetailViewRow
+            label="套餐标签"
+            value={
+              offer.packageTag
+                ? PACKAGE_TAG_LABELS[offer.packageTag as PackageTag]
+                : null
+            }
+          />
           <DetailViewRow label="标题" value={offer.title} />
-          <DetailViewRow label="货品形态" value={offer.goodsForm} />
+          <DetailViewRow
+            label="交易地点"
+            value={offer.tradeLocations?.join("、") || null}
+          />
           <DetailViewRow label="品牌" value={offer.brand} />
           <DetailViewRow label="型号" value={offer.model} />
+          <DetailViewRow label="NIC" value={offer.nicLabel} />
           <DetailViewRow label="可售数量" value={offer.quantityAvailable} />
-          <DetailViewRow label="套餐标签" value={packageDefaults?.label} />
-          <DetailViewRow label="MOQ" value={packageDefaults?.moq} />
-          <DetailViewRow label="单价" value={unitPrice} />
-          <DetailViewRow label="货源地" value={origin || null} />
-          <DetailViewRow label="交割地" value={delivery || null} />
-          <DetailViewRow label="成色／状况" value={offer.goodsCondition} />
+          <DetailViewRow label="MOQ" value={offer.moq} />
+          <DetailViewRow
+            label="付款方式"
+            value={offer.paymentMethods?.join("、") || null}
+          />
+          <DetailViewRow label="币种" value={offer.currency} />
+          <DetailViewRow label="成本" value={cost} />
+          <DetailViewRow label="原单价" value={quote} />
+          <DetailViewRow
+            label="线下收款"
+            value={offer.offlineCollect ? "是" : "否"}
+          />
           <DetailViewRow label="模版备注" value={offer.templateNote} />
         </DetailViewList>
         {state.ok && !state.error ? (
@@ -130,24 +146,25 @@ export function SupplyEditForm({
       <input type="hidden" name="supplyOfferId" value={offer.id} />
       <SupplyFormFields
         parties={parties}
+        lexicon={lexicon}
+        currencies={currencies}
         defaults={{
           partyId: offer.partyId,
           status: offer.status as SupplyStatus,
+          packageTag: offer.packageTag,
           title: offer.title,
-          goodsForm: offer.goodsForm,
+          tradeLocations: offer.tradeLocations,
           brand: offer.brand,
           model: offer.model,
+          nicLabel: offer.nicLabel,
           quantityAvailable: offer.quantityAvailable,
-          originRegion: offer.originRegion,
-          originCity: offer.originCity,
-          deliveryRegion: offer.deliveryRegion,
-          deliveryCity: offer.deliveryCity,
-          goodsCondition: offer.goodsCondition,
+          moq: offer.moq,
+          paymentMethods: offer.paymentMethods,
+          currency: offer.currency,
+          cost: offer.cost,
+          quote: offer.quote,
+          offlineCollect: offer.offlineCollect,
           templateNote: offer.templateNote,
-          packageMoq: packageDefaults?.moq,
-          packageUnitPrice: packageDefaults?.unitPriceAmount,
-          packageCurrency: packageDefaults?.currency,
-          packageLabel: packageDefaults?.label,
         }}
       />
       {state.error ? <p className="form-msg--error">{state.error}</p> : null}

@@ -15,6 +15,12 @@ function leadStub(
     Pick<CustomerLead, "id" | "partyId" | "status" | "createdByUserId" | "title">,
 ): CustomerLead {
   return {
+    packageTag: null,
+    tradeLocations: [],
+    brand: null,
+    model: null,
+    nicLabel: null,
+    paymentMethods: [],
     companyName: null,
     contactName: null,
     contactPhone: null,
@@ -110,24 +116,24 @@ describe("customer update-log planners", () => {
     expect(logs[0].title).toBe("状态 : 一般 -> 实客");
   });
 
-  it("plans quantity field change as 数量下限 : 1 -> 8", () => {
+  it("plans brand field change as 品牌 : NVIDIA -> Dell", () => {
     const before = leadStub({
       id: "c1",
       partyId: "p1",
       status: "GENERAL",
       createdByUserId: "u1",
       title: "需求 A",
-      quantityMin: 1,
+      brand: "NVIDIA",
     });
     const after = customerValuesFromForm({
       partyId: "p1",
       status: "GENERAL",
       title: "需求 A",
-      quantityMin: 8,
+      brand: "Dell",
     });
     const changes = buildCustomerFieldChanges(before, after);
     expect(changes).toHaveLength(1);
-    expect(changes[0].title).toBe("数量下限 : 1 -> 8");
+    expect(changes[0].title).toBe("品牌 : NVIDIA -> Dell");
   });
 
   it("plans NOTE log with body", () => {

@@ -37,6 +37,12 @@ enum CustomerStatus {
   ARCHIVED
 }
 
+/// 現貨／期貨
+enum PackageTag {
+  SPOT
+  FORWARD
+}
+
 /// 洽談狀態：繼續／終止
 enum DealStatus {
   CONTINUE
@@ -200,6 +206,15 @@ model CustomerLead {
   createdByUserId String
   status          CustomerStatus @default(GENERAL)
   title           String
+  /// 現貨／期貨
+  packageTag      PackageTag?
+  /// 交易地點（多選）
+  tradeLocations  String[]       @default([])
+  brand           String?
+  model           String?
+  nicLabel        String?
+  paymentMethods  String[]       @default([])
+  /// Legacy CRM fields (kept for history; primary form no longer edits)
   companyName     String?
   contactName     String?
   contactPhone    String?
@@ -234,6 +249,7 @@ model CustomerLead {
   @@index([createdByUserId])
   @@index([isIncomplete])
   @@index([lastTimelineAt])
+  @@index([packageTag])
 }
 
 model SupplyOffer {
@@ -242,8 +258,13 @@ model SupplyOffer {
   createdByUserId       String
   status                SupplyStatus @default(CURRENT)
   title                 String?
+  /// 現貨／期貨（標題前綴）
+  packageTag            PackageTag?
+  /// 交易地點（多選）
+  tradeLocations        String[]     @default([])
   listingCode           String?
   channelName           String?
+  /// Legacy: forms use packageTag; kept for history
   goodsForm             String?
   brand                 String?
   model                 String?
@@ -259,11 +280,22 @@ model SupplyOffer {
   qtyTotal              Float?
   qtySold               Float?
   quantityAvailable     Float?
+  /// Offer-level MOQ（synced to primary package）
+  moq                   Float?
+  paymentMethods        String[]     @default([])
+  currency              String       @default("CNY")
+  /// 成本
+  cost                  Float?
+  /// 原單價（quote）
+  quote                 Float?
+  /// 是否線下收款
+  offlineCollect        Boolean      @default(false)
   originRegion          String?
   originCity            String?
   deliveryRegion        String?
   deliveryCity          String?
   deliveryStatus        String?
+  /// Legacy free-text; prefer packageTag
   spotOrForward         String?
   sellerEntityTier      String?
   buyerEntityReq        String?
@@ -309,6 +341,7 @@ model SupplyOffer {
   @@index([createdByUserId])
   @@index([isIncomplete])
   @@index([lastTimelineAt])
+  @@index([packageTag])
 }
 
 model SupplyPricePackage {

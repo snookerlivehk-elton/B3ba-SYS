@@ -1,20 +1,21 @@
-import type { CustomerLead, CustomerStatus } from "@prisma/client";
+import type { CustomerLead, CustomerStatus, PackageTag } from "@prisma/client";
 import { CUSTOMER_STATUS_LABELS } from "./statusLabels";
 import { normalizeOptionalText } from "./partyFields";
 import { parseOptionalFloat } from "./supplyFields";
 import { formatFieldDiffTitle } from "./logDiffFormat";
+import { packageTagLabel, parsePackageTag } from "./packageTag";
+import { parseMultiSelectForm } from "./fieldLexicon";
 
 export const CUSTOMER_EDITABLE_FIELDS = [
   "partyId",
   "status",
+  "packageTag",
   "title",
-  "companyName",
-  "contactName",
-  "contactPhone",
-  "contactEmail",
-  "quantityMin",
-  "quantityMax",
-  "targetPrice",
+  "tradeLocations",
+  "brand",
+  "model",
+  "nicLabel",
+  "paymentMethods",
   "currency",
   "templateNote",
 ] as const;
@@ -24,14 +25,13 @@ export type CustomerEditableField = (typeof CUSTOMER_EDITABLE_FIELDS)[number];
 export type CustomerEditableValues = {
   partyId: string;
   status: CustomerStatus;
+  packageTag: PackageTag | null;
   title: string;
-  companyName: string | null;
-  contactName: string | null;
-  contactPhone: string | null;
-  contactEmail: string | null;
-  quantityMin: number | null;
-  quantityMax: number | null;
-  targetPrice: number | null;
+  tradeLocations: string[];
+  brand: string | null;
+  model: string | null;
+  nicLabel: string | null;
+  paymentMethods: string[];
   currency: string;
   templateNote: string | null;
 };
@@ -39,14 +39,13 @@ export type CustomerEditableValues = {
 export const CUSTOMER_FIELD_LABELS: Record<CustomerEditableField, string> = {
   partyId: "Party",
   status: "状态",
+  packageTag: "套餐标签",
   title: "标题",
-  companyName: "公司名",
-  contactName: "联络人",
-  contactPhone: "电话",
-  contactEmail: "电邮",
-  quantityMin: "数量下限",
-  quantityMax: "数量上限",
-  targetPrice: "目标价",
+  tradeLocations: "交易地点",
+  brand: "品牌",
+  model: "型号",
+  nicLabel: "NIC",
+  paymentMethods: "付款方式",
   currency: "币种",
   templateNote: "模版备注",
 };
@@ -58,11 +57,22 @@ export function parseCustomerStatus(value: unknown): CustomerStatus | null {
   return null;
 }
 
+function formatList(values: string[] | null | undefined): string {
+  const list = (values ?? []).map((v) => v.trim()).filter(Boolean);
+  return list.length ? list.join("、") : "（空）";
+}
+
 export function formatCustomerFieldValue(
   field: CustomerEditableField,
-  value: string | number | CustomerStatus | null | undefined,
+  value: unknown,
   partyNameById?: Map<string, string>,
 ): string {
+  if (field === "tradeLocations" || field === "paymentMethods") {
+    return formatList(value as string[] | null | undefined);
+  }
+  if (field === "packageTag") {
+    return packageTagLabel(value as PackageTag | null) || "（空）";
+  }
   if (value == null || value === "") return "（空）";
   if (field === "status") {
     return CUSTOMER_STATUS_LABELS[value as CustomerStatus] ?? String(value);
@@ -83,6 +93,21 @@ export type CustomerFieldChange = {
   isStatus: boolean;
 };
 
+function serializeComparable(
+  field: CustomerEditableField,
+  value: unknown,
+): string | null {
+  if (field === "tradeLocations" || field === "paymentMethods") {
+    const list = ((value as string[] | null | undefined) ?? [])
+      .map((v) => v.trim())
+      .filter(Boolean)
+      .sort();
+    return list.length ? list.join("\u0001") : null;
+  }
+  if (value == null || value === "") return null;
+  return String(value);
+}
+
 /** Diff editable customer fields for update-log entries. */
 export function buildCustomerFieldChanges(
   before: Pick<CustomerLead, CustomerEditableField>,
@@ -93,8 +118,8 @@ export function buildCustomerFieldChanges(
   for (const field of CUSTOMER_EDITABLE_FIELDS) {
     const fromRaw = before[field] ?? null;
     const toRaw = after[field] ?? null;
-    const from = fromRaw == null ? null : String(fromRaw);
-    const to = toRaw == null ? null : String(toRaw);
+    const from = serializeComparable(field, fromRaw);
+    const to = serializeComparable(field, toRaw);
     if (from === to) continue;
     const label = CUSTOMER_FIELD_LABELS[field];
     const isTemplateNote = field === "templateNote";
@@ -106,8 +131,8 @@ export function buildCustomerFieldChanges(
       label,
       title: formatFieldDiffTitle(
         label,
-        formatCustomerFieldValue(field, fromRaw as never, partyNameById),
-        formatCustomerFieldValue(field, toRaw as never, partyNameById),
+        formatCustomerFieldValue(field, fromRaw, partyNameById),
+        formatCustomerFieldValue(field, toRaw, partyNameById),
       ),
       isTemplateNote,
       isStatus,
@@ -119,29 +144,61 @@ export function buildCustomerFieldChanges(
 export function customerValuesFromForm(input: {
   partyId: string;
   status: CustomerStatus;
+  packageTag?: string | null;
   title?: string | null;
-  companyName?: string | null;
-  contactName?: string | null;
-  contactPhone?: string | null;
-  contactEmail?: string | null;
-  quantityMin?: string | number | null;
-  quantityMax?: string | number | null;
-  targetPrice?: string | number | null;
+  tradeLocations?: string[] | null;
+  brand?: string | null;
+  model?: string | null;
+  nicLabel?: string | null;
+  paymentMethods?: string[] | null;
   currency?: string | null;
   templateNote?: string | null;
 }): CustomerEditableValues {
   return {
     partyId: String(input.partyId || "").trim(),
     status: input.status,
+    packageTag: parsePackageTag(input.packageTag),
     title: normalizeOptionalText(input.title) ?? "",
-    companyName: normalizeOptionalText(input.companyName),
-    contactName: normalizeOptionalText(input.contactName),
-    contactPhone: normalizeOptionalText(input.contactPhone),
-    contactEmail: normalizeOptionalText(input.contactEmail),
-    quantityMin: parseOptionalFloat(input.quantityMin),
-    quantityMax: parseOptionalFloat(input.quantityMax),
-    targetPrice: parseOptionalFloat(input.targetPrice),
+    tradeLocations: (input.tradeLocations ?? [])
+      .map((v) => v.trim())
+      .filter(Boolean),
+    brand: normalizeOptionalText(input.brand),
+    model: normalizeOptionalText(input.model),
+    nicLabel: normalizeOptionalText(input.nicLabel),
+    paymentMethods: (input.paymentMethods ?? [])
+      .map((v) => v.trim())
+      .filter(Boolean),
     currency: normalizeOptionalText(input.currency) ?? "CNY",
     templateNote: normalizeOptionalText(input.templateNote),
   };
 }
+
+export function customerValuesFromFormData(
+  formData: FormData,
+  status: CustomerStatus,
+): CustomerEditableValues {
+  return customerValuesFromForm({
+    partyId: String(formData.get("partyId") || ""),
+    status,
+    packageTag: String(formData.get("packageTag") || ""),
+    title: String(formData.get("title") || ""),
+    tradeLocations: parseMultiSelectForm(
+      formData,
+      "tradeLocations",
+      "tradeLocationsCustom",
+    ),
+    brand: String(formData.get("brand") || ""),
+    model: String(formData.get("model") || ""),
+    nicLabel: String(formData.get("nicLabel") || ""),
+    paymentMethods: parseMultiSelectForm(
+      formData,
+      "paymentMethods",
+      "paymentMethodsCustom",
+    ),
+    currency: String(formData.get("currency") || ""),
+    templateNote: String(formData.get("templateNote") || ""),
+  });
+}
+
+/** Re-export for callers that still import float parsing from customer module paths. */
+export { parseOptionalFloat };

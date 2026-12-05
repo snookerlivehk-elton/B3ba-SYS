@@ -1,0 +1,325 @@
+import type { PackageTag } from "@prisma/client";
+import { resolveChatModel } from "./models";
+import type { FieldLexicon } from "@/lib/trading/fieldLexicon";
+import { parsePackageTag } from "@/lib/trading/packageTag";
+
+export type IntakeKind = "supply" | "customer";
+
+export type IntakeFillSuggestion = {
+  packageTag?: PackageTag | null;
+  brand?: string | null;
+  model?: string | null;
+  nicLabel?: string | null;
+  tradeLocations?: string[];
+  paymentMethods?: string[];
+  currency?: string | null;
+  quantityAvailable?: number | null;
+  moq?: number | null;
+  cost?: number | null;
+  quote?: number | null;
+  offlineCollect?: boolean | null;
+  templateNote?: string | null;
+};
+
+export type IntakeFillResult = {
+  suggestion: IntakeFillSuggestion;
+  notes: string[];
+  model: string | null;
+  skipped: boolean;
+  skipReason?: string;
+  /** true when lexicon keyword mapping filled something without LLM */
+  usedLexiconFallback: boolean;
+};
+
+function openRouterReady(): boolean {
+  return Boolean(process.env.OPENROUTER_API_KEY?.trim());
+}
+
+function pickLexiconMatch(text: string, options: string[]): string | null {
+  const lower = text.toLowerCase();
+  let best: string | null = null;
+  for (const opt of options) {
+    const o = opt.trim();
+    if (!o) continue;
+    if (lower.includes(o.toLowerCase())) {
+      if (!best || o.length > best.length) best = o;
+    }
+  }
+  return best;
+}
+
+function pickAllLexiconMatches(text: string, options: string[]): string[] {
+  const lower = text.toLowerCase();
+  const hits: string[] = [];
+  for (const opt of options) {
+    const o = opt.trim();
+    if (!o) continue;
+    if (lower.includes(o.toLowerCase())) hits.push(o);
+  }
+  return hits;
+}
+
+/** Deterministic lexicon mapping when OpenRouter is unavailable. */
+export function mapIntakeWithLexicon(
+  rawText: string,
+  lexicon: FieldLexicon,
+): IntakeFillSuggestion {
+  const text = rawText ?? "";
+  const packageTag = parsePackageTag(
+    text.includes("期货") || text.includes("期貨") || /forward/i.test(text)
+      ? "FORWARD"
+      : text.includes("现货") || text.includes("現貨") || /spot/i.test(text)
+        ? "SPOT"
+        : null,
+  );
+
+  const brand = pickLexiconMatch(text, lexicon.brands);
+  const model = pickLexiconMatch(text, lexicon.models);
+  const nicLabel = pickLexiconMatch(text, lexicon.nicLabels);
+  const tradeLocations = pickAllLexiconMatches(text, lexicon.tradeLocations);
+  const paymentMethods = pickAllLexiconMatches(text, lexicon.paymentMethods);
+
+  let currency: string | null = null;
+  for (const code of ["USDT", "HKD", "USD", "CNY"]) {
+    if (new RegExp(`\\b${code}\\b`, "i").test(text) || text.includes(code)) {
+      currency = code;
+      break;
+    }
+  }
+
+  const qtyMatch = text.match(
+    /(?:数量|數量|qty|数量可用|可售)\s*[:：]?\s*(\d+(?:\.\d+)?)/i,
+  );
+  const moqMatch = text.match(/MOQ\s*[:：]?\s*(\d+(?:\.\d+)?)/i);
+  const quoteMatch = text.match(
+    /(?:原单价|原單價|报价|報價|单价|單價|quote)\s*[:：]?\s*(\d+(?:\.\d+)?)/i,
+  );
+  const costMatch = text.match(/(?:成本|cost)\s*[:：]?\s*(\d+(?:\.\d+)?)/i);
+
+  const offlineCollect =
+    /线下收款|線下收款|offline\s*collect/i.test(text)
+      ? true
+      : /线上收款|線上收款/i.test(text)
+        ? false
+        : null;
+
+  return {
+    packageTag,
+    brand,
+    model,
+    nicLabel,
+    tradeLocations,
+    paymentMethods,
+    currency,
+    quantityAvailable: qtyMatch ? Number(qtyMatch[1]) : null,
+    moq: moqMatch ? Number(moqMatch[1]) : null,
+    quote: quoteMatch ? Number(quoteMatch[1]) : null,
+    cost: costMatch ? Number(costMatch[1]) : null,
+    offlineCollect,
+    templateNote: null,
+  };
+}
+
+function lexiconPromptBlock(lexicon: FieldLexicon): string {
+  return [
+    "Historical field values (prefer mapping to these when close):",
+    `brands: ${lexicon.brands.slice(0, 40).join(" | ") || "(none)"}`,
+    `models: ${lexicon.models.slice(0, 40).join(" | ") || "(none)"}`,
+    `nicLabels: ${lexicon.nicLabels.slice(0, 40).join(" | ") || "(none)"}`,
+    `tradeLocations: ${lexicon.tradeLocations.slice(0, 40).join(" | ") || "(none)"}`,
+    `paymentMethods: ${lexicon.paymentMethods.slice(0, 40).join(" | ") || "(none)"}`,
+  ].join("\n");
+}
+
+function normalizeSuggestion(raw: Record<string, unknown>): IntakeFillSuggestion {
+  const asStr = (v: unknown) => {
+    if (v == null) return null;
+    const s = String(v).trim();
+    return s || null;
+  };
+  const asNum = (v: unknown) => {
+    if (v == null || v === "") return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  };
+  const asList = (v: unknown): string[] => {
+    if (Array.isArray(v)) {
+      return v.map((x) => String(x).trim()).filter(Boolean);
+    }
+    if (typeof v === "string" && v.trim()) {
+      return v
+        .split(/[,，;/|]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
+    return [];
+  };
+  const offline = raw.offlineCollect;
+  return {
+    packageTag: parsePackageTag(raw.packageTag),
+    brand: asStr(raw.brand),
+    model: asStr(raw.model),
+    nicLabel: asStr(raw.nicLabel),
+    tradeLocations: asList(raw.tradeLocations),
+    paymentMethods: asList(raw.paymentMethods),
+    currency: asStr(raw.currency),
+    quantityAvailable: asNum(raw.quantityAvailable),
+    moq: asNum(raw.moq),
+    cost: asNum(raw.cost),
+    quote: asNum(raw.quote),
+    offlineCollect:
+      typeof offline === "boolean"
+        ? offline
+        : offline == null
+          ? null
+          : ["Y", "yes", "true", "1", "是"].includes(
+              String(offline).trim().toLowerCase(),
+            ),
+    templateNote: asStr(raw.templateNote),
+  };
+}
+
+/**
+ * Map pasted intake text → form fields.
+ * Uses historical lexicon as mapping hints; OpenRouter when configured.
+ */
+export async function fillIntakeFromText(args: {
+  kind: IntakeKind;
+  rawText: string;
+  lexicon: FieldLexicon;
+}): Promise<IntakeFillResult> {
+  const raw = args.rawText ?? "";
+  if (!raw.trim()) {
+    return {
+      suggestion: {},
+      notes: ["无文字可解析"],
+      model: null,
+      skipped: true,
+      skipReason: "empty",
+      usedLexiconFallback: false,
+    };
+  }
+
+  const fallback = mapIntakeWithLexicon(raw, args.lexicon);
+
+  if (!openRouterReady() || process.env.AI_INTAKE_ENABLED === "false") {
+    return {
+      suggestion: fallback,
+      notes: [
+        "OpenRouter 未配置：已用历史字段词表做关键词映射，请人工核对后保存",
+      ],
+      model: null,
+      skipped: true,
+      skipReason: "no_openrouter",
+      usedLexiconFallback: true,
+    };
+  }
+
+  const model = resolveChatModel(
+    process.env.AI_MODEL_INTAKE,
+    process.env.AI_MODEL_DEFAULT,
+  );
+  const base =
+    process.env.OPENROUTER_BASE_URL?.trim() || "https://openrouter.ai/api/v1";
+  const timeoutMs = Number(process.env.AI_REQUEST_TIMEOUT_MS || 60000);
+
+  const system = [
+    `Extract ${args.kind} trading intake fields from Chinese/English text.`,
+    "Map free text onto historical lexicon values when close (e.g. NIC T3/T4).",
+    'packageTag must be "SPOT" (现货) or "FORWARD" (期货) or null.',
+    "Respond with JSON only:",
+    JSON.stringify({
+      packageTag: "SPOT",
+      brand: "",
+      model: "",
+      nicLabel: "",
+      tradeLocations: [""],
+      paymentMethods: [""],
+      currency: "CNY",
+      quantityAvailable: 0,
+      moq: 0,
+      cost: 0,
+      quote: 0,
+      offlineCollect: false,
+      templateNote: "",
+    }),
+    "Omit unknown fields or use null/empty.",
+  ].join("\n");
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const res = await fetch(`${base.replace(/\/$/, "")}/chat/completions`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
+        "Content-Type": "application/json",
+        "HTTP-Referer":
+          process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
+        "X-Title": "VH systems intake fill",
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: system },
+          {
+            role: "user",
+            content: `${lexiconPromptBlock(args.lexicon)}\n\nIntake text:\n${raw}`,
+          },
+        ],
+      }),
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+
+    if (!res.ok) {
+      return {
+        suggestion: fallback,
+        notes: [`AI 解析 HTTP ${res.status}；已回退历史词表映射`],
+        model,
+        skipped: true,
+        skipReason: `http_${res.status}`,
+        usedLexiconFallback: true,
+      };
+    }
+
+    const data = (await res.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    const content = data.choices?.[0]?.message?.content ?? "{}";
+    let parsed: Record<string, unknown> = {};
+    try {
+      parsed = JSON.parse(content) as Record<string, unknown>;
+    } catch {
+      return {
+        suggestion: fallback,
+        notes: ["AI 返回非 JSON；已回退历史词表映射"],
+        model,
+        skipped: true,
+        skipReason: "bad_json",
+        usedLexiconFallback: true,
+      };
+    }
+
+    return {
+      suggestion: normalizeSuggestion(parsed),
+      notes: ["已用 AI + 历史字段词表解析，请核对后保存"],
+      model,
+      skipped: false,
+      usedLexiconFallback: false,
+    };
+  } catch (e) {
+    return {
+      suggestion: fallback,
+      notes: [
+        `AI 解析失败（${e instanceof Error ? e.message : "error"}）；已回退词表映射`,
+      ],
+      model: null,
+      skipped: true,
+      skipReason: "error",
+      usedLexiconFallback: true,
+    };
+  }
+}

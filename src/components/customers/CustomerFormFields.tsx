@@ -1,5 +1,15 @@
-import type { CustomerStatus } from "@prisma/client";
+"use client";
+
+import type { CustomerStatus, PackageTag } from "@prisma/client";
 import { CUSTOMER_STATUS_LABELS } from "@/lib/trading/statusLabels";
+import {
+  PACKAGE_TAG_LABELS,
+  PACKAGE_TAG_OPTIONS,
+} from "@/lib/trading/packageTag";
+import type { FieldLexicon } from "@/lib/trading/fieldLexicon";
+import { emptyFieldLexicon } from "@/lib/trading/fieldLexicon";
+import { MultiCheckField } from "@/components/forms/MultiCheckField";
+import { HistorySuggestField } from "@/components/forms/HistorySuggestField";
 import {
   PartyKeywordSelect,
   type PartyOption,
@@ -8,14 +18,13 @@ import {
 export type CustomerFormDefaults = {
   partyId?: string;
   status?: CustomerStatus;
+  packageTag?: PackageTag | null;
   title?: string | null;
-  companyName?: string | null;
-  contactName?: string | null;
-  contactPhone?: string | null;
-  contactEmail?: string | null;
-  quantityMin?: number | null;
-  quantityMax?: number | null;
-  targetPrice?: number | null;
+  tradeLocations?: string[];
+  brand?: string | null;
+  model?: string | null;
+  nicLabel?: string | null;
+  paymentMethods?: string[];
   currency?: string | null;
   templateNote?: string | null;
 };
@@ -23,12 +32,18 @@ export type CustomerFormDefaults = {
 export function CustomerFormFields({
   parties,
   defaults,
+  lexicon,
+  currencies = ["CNY", "HKD", "USD", "USDT"],
   readOnly = false,
 }: {
   parties: PartyOption[];
   defaults?: CustomerFormDefaults;
+  lexicon?: FieldLexicon;
+  currencies?: string[];
   readOnly?: boolean;
 }) {
+  const lex = lexicon ?? emptyFieldLexicon();
+
   return (
     <>
       <PartyKeywordSelect
@@ -57,112 +72,97 @@ export function CustomerFormFields({
       </label>
 
       <label className="field">
-        <span className="field__label">标题（C1）*</span>
+        <span className="field__label">套餐标签（C1）*</span>
+        <select
+          name="packageTag"
+          required
+          disabled={readOnly}
+          defaultValue={defaults?.packageTag ?? ""}
+          className="field__control"
+        >
+          <option value="" disabled>
+            现货／期货
+          </option>
+          {PACKAGE_TAG_OPTIONS.map((tag) => (
+            <option key={tag} value={tag}>
+              {PACKAGE_TAG_LABELS[tag]}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <label className="field">
+        <span className="field__label">标题（自动）</span>
         <input
           name="title"
-          required
-          readOnly={readOnly}
+          readOnly
           defaultValue={defaults?.title ?? ""}
-          placeholder="例：采购 H100 8 卡"
+          placeholder="保存时按：套餐 · 品牌型号NIC · 地点"
           className="field__control"
         />
       </label>
+
+      <MultiCheckField
+        name="tradeLocations"
+        label="交易地点"
+        requiredHint="*"
+        options={lex.tradeLocations}
+        defaults={defaults?.tradeLocations}
+        customName="tradeLocationsCustom"
+        readOnly={readOnly}
+      />
+
+      <HistorySuggestField
+        name="brand"
+        label="品牌"
+        listId="customer-brand-list"
+        options={lex.brands}
+        defaultValue={defaults?.brand}
+        readOnly={readOnly}
+        hint="下拉历史货源值，也可自填 ANY"
+      />
+      <HistorySuggestField
+        name="model"
+        label="型号"
+        listId="customer-model-list"
+        options={lex.models}
+        defaultValue={defaults?.model}
+        readOnly={readOnly}
+      />
+      <HistorySuggestField
+        name="nicLabel"
+        label="NIC"
+        listId="customer-nic-list"
+        options={lex.nicLabels}
+        defaultValue={defaults?.nicLabel}
+        placeholder="例：T3／T4"
+        readOnly={readOnly}
+      />
+
+      <MultiCheckField
+        name="paymentMethods"
+        label="付款方式"
+        options={lex.paymentMethods}
+        defaults={defaults?.paymentMethods}
+        customName="paymentMethodsCustom"
+        readOnly={readOnly}
+      />
 
       <label className="field">
-        <span className="field__label">公司名</span>
-        <input
-          name="companyName"
-          readOnly={readOnly}
-          defaultValue={defaults?.companyName ?? ""}
+        <span className="field__label">币种</span>
+        <select
+          name="currency"
+          disabled={readOnly}
+          defaultValue={defaults?.currency ?? "CNY"}
           className="field__control"
-        />
+        >
+          {currencies.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
       </label>
-
-      <label className="field">
-        <span className="field__label">联络人</span>
-        <input
-          name="contactName"
-          readOnly={readOnly}
-          defaultValue={defaults?.contactName ?? ""}
-          className="field__control"
-        />
-      </label>
-
-      <div className="supply-field-row">
-        <label className="field">
-          <span className="field__label">电话</span>
-          <input
-            name="contactPhone"
-            readOnly={readOnly}
-            defaultValue={defaults?.contactPhone ?? ""}
-            className="field__control"
-          />
-        </label>
-        <label className="field">
-          <span className="field__label">电邮</span>
-          <input
-            name="contactEmail"
-            type="email"
-            readOnly={readOnly}
-            defaultValue={defaults?.contactEmail ?? ""}
-            className="field__control"
-          />
-        </label>
-      </div>
-      <p className="muted" style={{ margin: "-0.35rem 0 0.85rem", fontSize: "0.8rem" }}>
-        缺公司／联络／数量／目标价可存，标「资料不完整」（无 §5.2b 硬档）
-      </p>
-
-      <div className="supply-field-row">
-        <label className="field">
-          <span className="field__label">数量下限</span>
-          <input
-            name="quantityMin"
-            type="number"
-            step="any"
-            min="0"
-            readOnly={readOnly}
-            defaultValue={defaults?.quantityMin ?? ""}
-            className="field__control"
-          />
-        </label>
-        <label className="field">
-          <span className="field__label">数量上限</span>
-          <input
-            name="quantityMax"
-            type="number"
-            step="any"
-            min="0"
-            readOnly={readOnly}
-            defaultValue={defaults?.quantityMax ?? ""}
-            className="field__control"
-          />
-        </label>
-      </div>
-
-      <div className="supply-field-row">
-        <label className="field">
-          <span className="field__label">目标价</span>
-          <input
-            name="targetPrice"
-            type="number"
-            step="any"
-            min="0"
-            readOnly={readOnly}
-            defaultValue={defaults?.targetPrice ?? ""}
-            className="field__control"
-          />
-        </label>
-        <label className="field">
-          <span className="field__label">币种</span>
-          <input
-            name="currency"
-            readOnly={readOnly}
-            defaultValue={defaults?.currency ?? "CNY"}
-            className="field__control"
-          />
-        </label>
-      </div>
 
       <label className="field">
         <span className="field__label">模版备注</span>
@@ -171,7 +171,7 @@ export function CustomerFormFields({
           readOnly={readOnly}
           defaultValue={defaults?.templateNote ?? ""}
           rows={3}
-          placeholder="属模版本体；变更记「模版备注 : 旧 -> 新」，不另开时间轴日志"
+          placeholder="属模版本体；变更记「模版备注 : 旧 -> 新」"
           className="field__control"
         />
       </label>

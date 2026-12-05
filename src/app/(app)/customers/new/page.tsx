@@ -5,6 +5,7 @@ import { CustomerCreateForm } from "@/components/customers/CustomerCreateForm";
 import { prisma } from "@/lib/db";
 import { requireTradingContext } from "@/lib/auth/require";
 import { canEditRecords } from "@/lib/trading/permissions";
+import { loadFieldLexicon } from "@/lib/trading/loadFieldLexicon";
 
 export default async function NewCustomerPage() {
   const ctx = await requireTradingContext();
@@ -12,20 +13,33 @@ export default async function NewCustomerPage() {
     redirect("/customers");
   }
 
-  const parties = await prisma.party.findMany({
-    orderBy: [{ name: "asc" }],
-    select: {
-      id: true,
-      name: true,
-      role: true,
-      contactName: true,
-    },
-  });
+  const [parties, lexicon, currencyRows] = await Promise.all([
+    prisma.party.findMany({
+      orderBy: [{ name: "asc" }],
+      select: {
+        id: true,
+        name: true,
+        role: true,
+        contactName: true,
+      },
+    }),
+    loadFieldLexicon(),
+    prisma.currencyDict.findMany({
+      where: { isActive: true },
+      orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
+      select: { code: true },
+    }),
+  ]);
+
+  const currencies =
+    currencyRows.length > 0
+      ? currencyRows.map((c) => c.code)
+      : ["CNY", "HKD", "USD", "USDT"];
 
   return (
     <ShellPage
       title="建立客源"
-      description="必选 Party；选状态与模版备注。无 §5.2b：C1 标题硬挡，其余缺项标不完整。"
+      description="必选 Party、套餐标签、交易地点；品牌／型号／NIC 可从货源历史选或自填。"
     >
       <Link href="/customers" className="party-back">
         ← 返回客源
@@ -36,7 +50,11 @@ export default async function NewCustomerPage() {
           <Link href="/parties/new">供货商·中介人</Link> 建立联络人。
         </p>
       ) : (
-        <CustomerCreateForm parties={parties} />
+        <CustomerCreateForm
+          parties={parties}
+          lexicon={lexicon}
+          currencies={currencies}
+        />
       )}
     </ShellPage>
   );

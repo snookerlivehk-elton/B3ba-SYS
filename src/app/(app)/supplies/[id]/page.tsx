@@ -14,6 +14,7 @@ import {
   supplyDisplayLabel,
 } from "@/lib/trading/dealLabels";
 import { canEditRecords } from "@/lib/trading/permissions";
+import { loadFieldLexicon } from "@/lib/trading/loadFieldLexicon";
 import { SUPPLY_STATUS_LABELS } from "@/lib/trading/statusLabels";
 
 const TIMELINE_PREVIEW = 5;
@@ -75,22 +76,34 @@ export default async function SupplyDetailPage({
 
   if (!offer) notFound();
 
-  const parties = await prisma.party.findMany({
-    orderBy: [{ name: "asc" }],
-    select: {
-      id: true,
-      name: true,
-      role: true,
-      contactName: true,
-    },
-  });
+  const [parties, lexicon, currencyRows] = await Promise.all([
+    prisma.party.findMany({
+      orderBy: [{ name: "asc" }],
+      select: {
+        id: true,
+        name: true,
+        role: true,
+        contactName: true,
+      },
+    }),
+    loadFieldLexicon(),
+    prisma.currencyDict.findMany({
+      where: { isActive: true },
+      orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
+      select: { code: true },
+    }),
+  ]);
+
+  const currencies =
+    currencyRows.length > 0
+      ? currencyRows.map((c) => c.code)
+      : ["CNY", "HKD", "USD", "USDT"];
 
   const creator = offer.createdBy.name?.trim() || offer.createdBy.email;
   const headline =
     offer.title?.trim() ||
     [offer.brand, offer.model].filter(Boolean).join(" ") ||
     "货源详情";
-  const primaryPackage = offer.packages[0];
   const timelineTotal = offer._count.timelineEntries;
 
   return (
@@ -117,16 +130,8 @@ export default async function SupplyDetailPage({
           party={offer.party}
           parties={parties}
           canEdit={canEdit}
-          packageDefaults={
-            primaryPackage
-              ? {
-                  moq: primaryPackage.moq,
-                  unitPriceAmount: primaryPackage.unitPriceAmount,
-                  currency: primaryPackage.currency,
-                  label: primaryPackage.label,
-                }
-              : undefined
-          }
+          lexicon={lexicon}
+          currencies={currencies}
         />
       </section>
 

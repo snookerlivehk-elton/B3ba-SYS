@@ -1,7 +1,12 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import type { CustomerLead, CustomerStatus, PartyRole } from "@prisma/client";
+import type {
+  CustomerLead,
+  CustomerStatus,
+  PackageTag,
+  PartyRole,
+} from "@prisma/client";
 import {
   updateCustomerAction,
   type CustomerActionState,
@@ -12,6 +17,8 @@ import {
   DetailViewRow,
 } from "@/components/DetailView";
 import type { PartyOption } from "@/components/supplies/PartyKeywordSelect";
+import type { FieldLexicon } from "@/lib/trading/fieldLexicon";
+import { PACKAGE_TAG_LABELS } from "@/lib/trading/packageTag";
 import { partyDetailHref } from "@/lib/trading/partyReturnNav";
 import { CUSTOMER_STATUS_LABELS } from "@/lib/trading/statusLabels";
 import { CustomerFormFields } from "./CustomerFormFields";
@@ -23,26 +30,29 @@ export function CustomerEditForm({
   parties,
   canEdit,
   party,
+  lexicon,
+  currencies,
 }: {
   lead: Pick<
     CustomerLead,
     | "id"
     | "partyId"
     | "status"
+    | "packageTag"
     | "title"
-    | "companyName"
-    | "contactName"
-    | "contactPhone"
-    | "contactEmail"
-    | "quantityMin"
-    | "quantityMax"
-    | "targetPrice"
+    | "tradeLocations"
+    | "brand"
+    | "model"
+    | "nicLabel"
+    | "paymentMethods"
     | "currency"
     | "templateNote"
   >;
   parties: PartyOption[];
   canEdit: boolean;
   party: { id: string; name: string; role: PartyRole };
+  lexicon: FieldLexicon;
+  currencies: string[];
 }) {
   const [editing, setEditing] = useState(false);
   const [formKey, setFormKey] = useState(0);
@@ -56,15 +66,6 @@ export function CustomerEditForm({
   }, [state]);
 
   if (!editing) {
-    const qty =
-      lead.quantityMin != null || lead.quantityMax != null
-        ? `${lead.quantityMin ?? "—"} – ${lead.quantityMax ?? "—"}`
-        : null;
-    const price =
-      lead.targetPrice != null
-        ? `${lead.targetPrice} ${lead.currency || "CNY"}`
-        : null;
-
     return (
       <>
         <DetailViewList>
@@ -85,13 +86,27 @@ export function CustomerEditForm({
             label="状态"
             value={CUSTOMER_STATUS_LABELS[lead.status as CustomerStatus]}
           />
+          <DetailViewRow
+            label="套餐标签"
+            value={
+              lead.packageTag
+                ? PACKAGE_TAG_LABELS[lead.packageTag as PackageTag]
+                : null
+            }
+          />
           <DetailViewRow label="标题" value={lead.title} />
-          <DetailViewRow label="公司名" value={lead.companyName} />
-          <DetailViewRow label="联络人" value={lead.contactName} />
-          <DetailViewRow label="电话" value={lead.contactPhone} />
-          <DetailViewRow label="电邮" value={lead.contactEmail} />
-          <DetailViewRow label="数量" value={qty} />
-          <DetailViewRow label="目标价" value={price} />
+          <DetailViewRow
+            label="交易地点"
+            value={lead.tradeLocations?.join("、") || null}
+          />
+          <DetailViewRow label="品牌" value={lead.brand} />
+          <DetailViewRow label="型号" value={lead.model} />
+          <DetailViewRow label="NIC" value={lead.nicLabel} />
+          <DetailViewRow
+            label="付款方式"
+            value={lead.paymentMethods?.join("、") || null}
+          />
+          <DetailViewRow label="币种" value={lead.currency} />
           <DetailViewRow label="模版备注" value={lead.templateNote} />
         </DetailViewList>
         {state.ok && !state.error ? (
@@ -119,17 +134,18 @@ export function CustomerEditForm({
       <input type="hidden" name="customerLeadId" value={lead.id} />
       <CustomerFormFields
         parties={parties}
+        lexicon={lexicon}
+        currencies={currencies}
         defaults={{
           partyId: lead.partyId,
           status: lead.status as CustomerStatus,
+          packageTag: lead.packageTag,
           title: lead.title,
-          companyName: lead.companyName,
-          contactName: lead.contactName,
-          contactPhone: lead.contactPhone,
-          contactEmail: lead.contactEmail,
-          quantityMin: lead.quantityMin,
-          quantityMax: lead.quantityMax,
-          targetPrice: lead.targetPrice,
+          tradeLocations: lead.tradeLocations,
+          brand: lead.brand,
+          model: lead.model,
+          nicLabel: lead.nicLabel,
+          paymentMethods: lead.paymentMethods,
           currency: lead.currency,
           templateNote: lead.templateNote,
         }}
