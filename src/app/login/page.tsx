@@ -33,9 +33,6 @@ export default function LoginPage() {
       >
         <div>
           <h1 style={{ margin: 0, fontSize: "1.35rem" }}>VH systems</h1>
-          <p style={{ margin: "0.35rem 0 0", color: "#5a6475", fontSize: "0.9rem" }}>
-            独立会话登录（不与 deco_sys SSO 耦合）
-          </p>
         </div>
         <label style={{ display: "grid", gap: 4 }}>
           <span>邮箱</span>
@@ -44,9 +41,6 @@ export default function LoginPage() {
             type="email"
             autoComplete="username"
             required
-            placeholder="admin@demo"
-            defaultValue="admin@demo"
-            onFocus={(e) => e.currentTarget.select()}
             style={{ padding: "0.7rem 0.75rem", minHeight: "2.75rem", borderRadius: 10, border: "1px solid #c5ccd8" }}
           />
         </label>
@@ -57,9 +51,6 @@ export default function LoginPage() {
             type="password"
             autoComplete="current-password"
             required
-            placeholder="demo-pass-change-me"
-            defaultValue="demo-pass-change-me"
-            onFocus={(e) => e.currentTarget.select()}
             style={{ padding: "0.7rem 0.75rem", minHeight: "2.75rem", borderRadius: 10, border: "1px solid #c5ccd8" }}
           />
         </label>
@@ -82,9 +73,6 @@ export default function LoginPage() {
         >
           {pending ? "登录中…" : "登录"}
         </button>
-        <p style={{ margin: 0, fontSize: "0.8rem", color: "#6b7280" }}>
-          种子：admin@demo · user-a/b@demo · user-c@demo（唯读）／密码 demo-pass-change-me
-        </p>
       </form>
     </main>
   );
