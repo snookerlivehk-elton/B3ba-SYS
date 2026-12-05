@@ -32,6 +32,7 @@ export function SupplyEditForm({
   offer: Pick<
     SupplyOffer,
     | "id"
+    | "recordCode"
     | "partyId"
     | "status"
     | "packageTag"
@@ -80,6 +81,10 @@ export function SupplyEditForm({
     return (
       <>
         <DetailViewList>
+          <DetailViewRow
+            label="编号"
+            value={<span className="record-code record-code--solo">{offer.recordCode}</span>}
+          />
           <DetailViewRow
             label="Party"
             value={
@@ -150,6 +155,10 @@ export function SupplyEditForm({
   return (
     <form key={formKey} action={formAction}>
       <input type="hidden" name="supplyOfferId" value={offer.id} />
+      <p className="record-code-banner">
+        编号 <span className="record-code record-code--solo">{offer.recordCode}</span>
+        <span className="muted">（建立后不可改）</span>
+      </p>
       <SupplyFormFields
         parties={parties}
         lexicon={lexicon}

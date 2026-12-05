@@ -13,6 +13,7 @@ function partyStub(
   partial: Partial<Party> & Pick<Party, "id" | "name">,
 ): Party {
   return {
+    recordCode: "C00001",
     role: null,
     contactName: null,
     contactPhone: null,

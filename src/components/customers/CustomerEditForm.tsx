@@ -35,6 +35,7 @@ export function CustomerEditForm({
   lead: Pick<
     CustomerLead,
     | "id"
+    | "recordCode"
     | "partyId"
     | "status"
     | "packageTag"
@@ -69,6 +70,10 @@ export function CustomerEditForm({
     return (
       <>
         <DetailViewList>
+          <DetailViewRow
+            label="编号"
+            value={<span className="record-code record-code--solo">{lead.recordCode}</span>}
+          />
           <DetailViewRow
             label="Party"
             value={
@@ -135,6 +140,10 @@ export function CustomerEditForm({
   return (
     <form key={formKey} action={formAction}>
       <input type="hidden" name="customerLeadId" value={lead.id} />
+      <p className="record-code-banner">
+        编号 <span className="record-code record-code--solo">{lead.recordCode}</span>
+        <span className="muted">（建立后不可改）</span>
+      </p>
       <CustomerFormFields
         parties={parties}
         lexicon={lexicon}

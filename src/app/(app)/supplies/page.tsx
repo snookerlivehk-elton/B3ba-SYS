@@ -110,6 +110,7 @@ function SupplyCard({
 }: {
   offer: {
     id: string;
+    recordCode: string;
     title: string | null;
     status: keyof typeof SUPPLY_STATUS_LABELS;
     brand: string | null;
@@ -137,7 +138,10 @@ function SupplyCard({
     <li>
       <Link href={`/supplies/${offer.id}`} className="party-card">
         <div className="party-card__row">
-          <span className="party-card__name">{headline}</span>
+          <span className="party-card__name">
+            <span className="record-code">{offer.recordCode}</span>
+            {headline}
+          </span>
           <span
             className={
               offer.status === "HOT"

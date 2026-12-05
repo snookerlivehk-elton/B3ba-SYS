@@ -15,6 +15,7 @@ function leadStub(
     Pick<CustomerLead, "id" | "partyId" | "status" | "createdByUserId" | "title">,
 ): CustomerLead {
   return {
+    recordCode: "D00001",
     packageTag: null,
     tradeLocations: [],
     brand: null,

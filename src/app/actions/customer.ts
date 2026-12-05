@@ -28,6 +28,7 @@ import {
   planCustomerFieldChangeLogs,
   planCustomerNoteLog,
 } from "@/lib/trading/updateLog";
+import { allocateNextRecordCode } from "@/lib/trading/recordCode";
 
 export type CustomerActionState = {
   error?: string;
@@ -101,8 +102,10 @@ export async function createCustomerAction(
   const actor = actorDisplayName(ctx);
 
   const lead = await prisma.$transaction(async (tx) => {
+    const recordCode = await allocateNextRecordCode("customer", tx);
     const created = await tx.customerLead.create({
       data: {
+        recordCode,
         partyId: values.partyId,
         createdByUserId: ctx.userId,
         status: values.status,

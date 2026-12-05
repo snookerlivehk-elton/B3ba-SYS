@@ -30,6 +30,7 @@ import {
   planSupplyFieldChangeLogs,
   planSupplyNoteLog,
 } from "@/lib/trading/updateLog";
+import { allocateNextRecordCode } from "@/lib/trading/recordCode";
 
 export type SupplyActionState = {
   error?: string;
@@ -111,8 +112,10 @@ export async function createSupplyAction(
   const createPackage = packageHasOfferPricing(values);
 
   const offer = await prisma.$transaction(async (tx) => {
+    const recordCode = await allocateNextRecordCode("supply", tx);
     const created = await tx.supplyOffer.create({
       data: {
+        recordCode,
         partyId: values.partyId,
         createdByUserId: ctx.userId,
         status: values.status,

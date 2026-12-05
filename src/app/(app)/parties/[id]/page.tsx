@@ -57,7 +57,7 @@ export default async function PartyDetailPage({
   return (
     <ShellPage
       title={party.name}
-      description={`联络人 · 建立者 ${creator}`}
+      description={`${party.recordCode} · 联络人 · 建立者 ${creator}`}
     >
       <Link href={back.href} className="party-back">
         {back.label}

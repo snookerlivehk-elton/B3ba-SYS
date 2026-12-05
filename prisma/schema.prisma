@@ -189,9 +189,17 @@ model SystemConfig {
   updatedAt DateTime @updatedAt
 }
 
+/// Human-friendly record codes (S／D／C + 5 digits). nextValue is the next int to assign.
+model RecordCodeCounter {
+  id        String @id /// supply | customer | party
+  nextValue Int
+}
+
 /// 聯絡人名單（Party）— MVP contacts only；role 可選／隱藏
 model Party {
   id              String     @id @default(uuid())
+  /// Immutable human code: C00001…
+  recordCode      String     @unique
   /// Legacy; optional + hidden from UI (MVP abolishes supplier/intermediary distinction)
   role            PartyRole?
   name            String
@@ -219,6 +227,8 @@ model Party {
 
 model CustomerLead {
   id              String         @id @default(uuid())
+  /// Immutable human code: D00001…
+  recordCode      String         @unique
   partyId         String
   createdByUserId String
   status          CustomerStatus @default(GENERAL)
@@ -274,6 +284,8 @@ model CustomerLead {
 
 model SupplyOffer {
   id                    String       @id @default(uuid())
+  /// Immutable human code: S00001…
+  recordCode            String       @unique
   partyId               String
   createdByUserId       String
   status                SupplyStatus @default(CURRENT)

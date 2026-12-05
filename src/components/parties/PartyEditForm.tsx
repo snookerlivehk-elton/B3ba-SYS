@@ -18,6 +18,7 @@ export function PartyEditForm({
   party: Pick<
     Party,
     | "id"
+    | "recordCode"
     | "name"
     | "contactName"
     | "contactPhone"
@@ -39,6 +40,10 @@ export function PartyEditForm({
     return (
       <>
         <DetailViewList>
+          <DetailViewRow
+            label="编号"
+            value={<span className="record-code record-code--solo">{party.recordCode}</span>}
+          />
           <DetailViewRow label="名称" value={party.name} />
           <DetailViewRow label="联络人" value={party.contactName} />
           <DetailViewRow label="电话" value={party.contactPhone} />
@@ -69,6 +74,10 @@ export function PartyEditForm({
   return (
     <form key={formKey} action={formAction}>
       <input type="hidden" name="partyId" value={party.id} />
+      <p className="record-code-banner">
+        编号 <span className="record-code record-code--solo">{party.recordCode}</span>
+        <span className="muted">（建立后不可改）</span>
+      </p>
       <PartyFormFields
         defaults={{
           name: party.name,

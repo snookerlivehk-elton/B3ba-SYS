@@ -110,6 +110,7 @@ function CustomerCard({
 }: {
   lead: {
     id: string;
+    recordCode: string;
     title: string;
     status: keyof typeof CUSTOMER_STATUS_LABELS;
     companyName: string | null;
@@ -142,7 +143,10 @@ function CustomerCard({
     <li>
       <Link href={`/customers/${lead.id}`} className="party-card">
         <div className="party-card__row">
-          <span className="party-card__name">{headline}</span>
+          <span className="party-card__name">
+            <span className="record-code">{lead.recordCode}</span>
+            {headline}
+          </span>
           <span
             className={
               lead.status === "REAL"

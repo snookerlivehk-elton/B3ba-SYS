@@ -264,6 +264,7 @@ export async function runGlobalSearch(args: {
           ...(supplyWhere ? [supplyWhere] : []),
           {
             OR: [
+              { recordCode: ilike(query) },
               { title: ilike(query) },
               { brand: ilike(query) },
               { model: ilike(query) },
@@ -290,6 +291,7 @@ export async function runGlobalSearch(args: {
               { deliveryRegion: ilike(query) },
               { deliveryCity: ilike(query) },
               { party: { name: ilike(query) } },
+              { party: { recordCode: ilike(query) } },
             ],
           },
         ],
@@ -298,6 +300,7 @@ export async function runGlobalSearch(args: {
       take,
       select: {
         id: true,
+        recordCode: true,
         title: true,
         brand: true,
         model: true,
@@ -323,7 +326,7 @@ export async function runGlobalSearch(args: {
         originCity: true,
         deliveryRegion: true,
         deliveryCity: true,
-        party: { select: { name: true } },
+        party: { select: { name: true, recordCode: true } },
       },
     }),
     prisma.customerLead.findMany({
@@ -332,6 +335,7 @@ export async function runGlobalSearch(args: {
           ...(customerWhere ? [customerWhere] : []),
           {
             OR: [
+              { recordCode: ilike(query) },
               { title: ilike(query) },
               { companyName: ilike(query) },
               { brand: ilike(query) },
@@ -343,6 +347,7 @@ export async function runGlobalSearch(args: {
               { templateNote: ilike(query) },
               { party: { name: ilike(query) } },
               { party: { contactName: ilike(query) } },
+              { party: { recordCode: ilike(query) } },
             ],
           },
         ],
@@ -351,6 +356,7 @@ export async function runGlobalSearch(args: {
       take,
       select: {
         id: true,
+        recordCode: true,
         title: true,
         companyName: true,
         brand: true,
@@ -360,7 +366,7 @@ export async function runGlobalSearch(args: {
         contactPhone: true,
         contactEmail: true,
         templateNote: true,
-        party: { select: { name: true, contactName: true } },
+        party: { select: { name: true, contactName: true, recordCode: true } },
       },
     }),
     prisma.party.findMany({
@@ -369,6 +375,7 @@ export async function runGlobalSearch(args: {
           ...(partyWhere ? [partyWhere] : []),
           {
             OR: [
+              { recordCode: ilike(query) },
               { name: ilike(query) },
               { contactName: ilike(query) },
               { contactPhone: ilike(query) },
@@ -383,6 +390,7 @@ export async function runGlobalSearch(args: {
       take,
       select: {
         id: true,
+        recordCode: true,
         name: true,
         contactName: true,
         contactPhone: true,
@@ -521,9 +529,10 @@ export async function runGlobalSearch(args: {
     hits.push({
       type: "supply",
       id: row.id,
-      title: supplyDisplayLabel(row),
+      title: `${row.recordCode} · ${supplyDisplayLabel(row)}`,
       snippet: pickMatchedSnippet(
         [
+          row.recordCode,
           row.title,
           row.brand,
           row.model,
@@ -550,6 +559,7 @@ export async function runGlobalSearch(args: {
           row.deliveryRegion,
           row.deliveryCity,
           row.party.name,
+          row.party.recordCode,
         ],
         query,
       ),
@@ -561,9 +571,10 @@ export async function runGlobalSearch(args: {
     hits.push({
       type: "customer",
       id: row.id,
-      title: customerDisplayLabel(row),
+      title: `${row.recordCode} · ${customerDisplayLabel(row)}`,
       snippet: pickMatchedSnippet(
         [
+          row.recordCode,
           row.title,
           row.companyName,
           row.brand,
@@ -575,6 +586,7 @@ export async function runGlobalSearch(args: {
           row.templateNote,
           row.party.name,
           row.party.contactName,
+          row.party.recordCode,
         ],
         query,
       ),
@@ -586,9 +598,10 @@ export async function runGlobalSearch(args: {
     hits.push({
       type: "party",
       id: row.id,
-      title: row.name,
+      title: `${row.recordCode} · ${row.name}`,
       snippet: pickMatchedSnippet(
         [
+          row.recordCode,
           row.name,
           row.contactName,
           row.contactPhone,
