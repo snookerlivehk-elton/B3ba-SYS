@@ -26,6 +26,7 @@ const EVENT_LABELS: Partial<Record<TimelineEventType, string>> = {
   CONTRACT_TEXT_CONFIRM: "合约确认",
   CONTRACT_COMPARE: "合约比对",
   SPEC_TEXT_CONFIRM: "规格确认",
+  SPEC_PDF_EXPORT: "规格 PDF",
   SYSTEM: "系统",
 };
 

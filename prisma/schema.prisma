@@ -63,6 +63,7 @@ enum TimelineEventType {
   CONTRACT_TEXT_CONFIRM
   CONTRACT_COMPARE
   SPEC_TEXT_CONFIRM
+  SPEC_PDF_EXPORT
   OWNER_TRANSFER
   SYSTEM
 }
@@ -127,6 +128,7 @@ model User {
   contractTextsConfirmed ContractTextVersion[] @relation("ContractTextConfirmer")
   attachmentTextsCreated   AttachmentTextVersion[] @relation("AttachmentTextAuthor")
   attachmentTextsConfirmed AttachmentTextVersion[] @relation("AttachmentTextConfirmer")
+  attachmentTextsPdf       AttachmentTextVersion[] @relation("AttachmentTextPdfAuthor")
   reminderTodos   ReminderTodo[]           @relation("ReminderCreator")
   createdDeals    Deal[]                   @relation("DealCreator")
   dealUpdateLogs  DealUpdateLog[]          @relation("DealLogActor")
@@ -549,6 +551,13 @@ model AttachmentTextVersion {
   confirmedAt        DateTime?
   confirmedById      String?
   createdById        String
+  /// Server-generated SPEC／BOM PDF (OSS)
+  pdfStorageKey      String?
+  pdfFileUrl         String?
+  pdfFileName        String?
+  pdfSizeBytes       Int?
+  pdfGeneratedAt     DateTime?
+  pdfGeneratedById   String?
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
 
@@ -557,6 +566,7 @@ model AttachmentTextVersion {
   sourceAttachment TradingAttachment? @relation(fields: [sourceAttachmentId], references: [id], onDelete: SetNull)
   createdBy        User               @relation("AttachmentTextAuthor", fields: [createdById], references: [id])
   confirmedBy      User?              @relation("AttachmentTextConfirmer", fields: [confirmedById], references: [id])
+  pdfGeneratedBy   User?              @relation("AttachmentTextPdfAuthor", fields: [pdfGeneratedById], references: [id])
 
   @@index([supplyOfferId, status])
   @@index([customerLeadId, status])

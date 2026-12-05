@@ -13,6 +13,7 @@ import {
   planAttachmentUploadLog,
   planContractCompareLog,
   planContractTextConfirmLog,
+  planSpecPdfExportLog,
   planSpecTextConfirmLog,
 } from "./updateLog";
 
@@ -109,5 +110,21 @@ describe("attachment update-log planners", () => {
     });
     expect(spec.eventType).toBe("SPEC_TEXT_CONFIRM");
     expect(spec.body).toContain("9 行");
+
+    const pdf = planSpecPdfExportLog({
+      subjectType: "SUPPLY_OFFER",
+      supplyOfferId: "s1",
+      actorUserId: "u1",
+      actorDisplayName: "A",
+      versionId: "v2",
+      attachmentLabel: "BOM",
+      fileName: "BOM-v2.pdf",
+      storageKey: "supply_offer/s1/BOM-v2.pdf",
+      fileUrl: "/api/files/supply_offer/s1/BOM-v2.pdf",
+      sizeBytes: 4096,
+      rowCount: 9,
+    });
+    expect(pdf.eventType).toBe("SPEC_PDF_EXPORT");
+    expect(pdf.diff).toMatchObject({ action: "export_spec_pdf", fileName: "BOM-v2.pdf" });
   });
 });

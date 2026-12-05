@@ -15,8 +15,10 @@ import {
   planAttachmentUploadLog,
   planContractCompareLog,
   planContractTextConfirmLog,
+  planSpecPdfExportLog,
   planSpecTextConfirmLog,
 } from "@/lib/trading/updateLog";
+import { buildSpecBomPdf, buildSpecPdfFileName } from "@/lib/pdf/specBomPdf";
 import {
   ATTACHMENT_KIND_LABELS,
   CONTRACT_TEXT_ROLE_LABELS,
@@ -48,6 +50,8 @@ export type AttachmentActionState = {
   draftId?: string;
   draftBody?: string;
   draftRowsJson?: string;
+  pdfUrl?: string;
+  pdfFileName?: string;
   diff?: {
     addedLines: number;
     deletedLines: number;
@@ -1027,6 +1031,158 @@ export async function confirmSpecTextAction(
   };
 }
 
+/**
+ * Generate SPEC／BOM PDF from a CONFIRMED extract (table + fulltext).
+ * Stores to OSS (or local stub), updates version pdf* fields, appends update log.
+ * Available to all signed-in members (read-path export; not gated by canEdit).
+ */
+export async function generateSpecPdfAction(
+  _prev: AttachmentActionState,
+  formData: FormData,
+): Promise<AttachmentActionState> {
+  const ctx = await requireTradingContext();
+  const versionId = String(formData.get("versionId") || "").trim();
+  if (!versionId) return formError("缺少规格版本");
+
+  const version = await prisma.attachmentTextVersion.findUnique({
+    where: { id: versionId },
+    include: {
+      sourceAttachment: {
+        select: { id: true, fileName: true, displayTitle: true },
+      },
+      supplyOffer: {
+        select: {
+          id: true,
+          title: true,
+          brand: true,
+          model: true,
+          party: { select: { name: true } },
+        },
+      },
+      customerLead: {
+        select: {
+          id: true,
+          title: true,
+          companyName: true,
+          party: { select: { name: true } },
+        },
+      },
+    },
+  });
+
+  if (!version || version.status !== "CONFIRMED") {
+    return formError("仅已确认的规格／BOM 可导出 PDF");
+  }
+
+  const subjectType = version.subjectType as ContractSubjectType;
+  const subjectId = version.supplyOfferId || version.customerLeadId;
+  if (!subjectId) return formError("规格未关联货源／客源");
+
+  const rows = parseSpecBomRows(version.structuredRows);
+  const attachmentLabel = version.sourceAttachment
+    ? attachmentDisplayLabel({
+        displayTitle: version.sourceAttachment.displayTitle,
+        fileName: version.sourceAttachment.fileName,
+      })
+    : "手贴规格";
+
+  let title = "";
+  let partyName = "";
+  let subjectKindLabel = "货源";
+  if (subjectType === "SUPPLY_OFFER" && version.supplyOffer) {
+    title =
+      version.supplyOffer.title?.trim() ||
+      [version.supplyOffer.brand, version.supplyOffer.model]
+        .filter(Boolean)
+        .join(" ") ||
+      "货源";
+    partyName = version.supplyOffer.party.name;
+    subjectKindLabel = "货源";
+  } else if (version.customerLead) {
+    title =
+      version.customerLead.title?.trim() ||
+      version.customerLead.companyName ||
+      "客源";
+    partyName = version.customerLead.party.name;
+    subjectKindLabel = "客源";
+  }
+
+  let pdfBytes: Buffer;
+  try {
+    pdfBytes = await buildSpecBomPdf({
+      brandName: "VH systems",
+      title,
+      partyName,
+      subjectKindLabel,
+      attachmentLabel,
+      rows,
+      bodyText: version.bodyText,
+    });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "PDF 生成失败";
+    return formError(msg);
+  }
+
+  const fileName = buildSpecPdfFileName({
+    attachmentLabel,
+    versionId: version.id,
+  });
+  const storage = getObjectStorage();
+  const key = buildStorageKey({
+    subjectType,
+    subjectId,
+    fileName,
+  });
+  const uploaded = await storage.upload({
+    key,
+    body: pdfBytes,
+    contentType: "application/pdf",
+  });
+
+  const actor = actorDisplayName(ctx);
+
+  await prisma.$transaction(async (tx) => {
+    await tx.attachmentTextVersion.update({
+      where: { id: version.id },
+      data: {
+        pdfStorageKey: uploaded.key,
+        pdfFileUrl: uploaded.url,
+        pdfFileName: fileName,
+        pdfSizeBytes: pdfBytes.length,
+        pdfGeneratedAt: new Date(),
+        pdfGeneratedById: ctx.userId,
+      },
+    });
+
+    await appendUpdateLog(
+      planSpecPdfExportLog({
+        subjectType,
+        supplyOfferId: version.supplyOfferId ?? undefined,
+        customerLeadId: version.customerLeadId ?? undefined,
+        actorUserId: ctx.userId,
+        actorDisplayName: actor,
+        versionId: version.id,
+        attachmentLabel,
+        fileName,
+        storageKey: uploaded.key,
+        fileUrl: uploaded.url,
+        sizeBytes: pdfBytes.length,
+        rowCount: rows.length,
+      }),
+      tx,
+    );
+  });
+
+  revalidateSubjectPaths(subjectType, subjectId);
+  return {
+    ok: true,
+    message: `已生成 PDF「${fileName}」`,
+    pdfUrl: uploaded.url,
+    pdfFileName: fileName,
+    draftId: version.id,
+  };
+}
+
 /** Helpers for pages (not actions). */
 export type AttachmentListItem = {
   id: string;
@@ -1061,4 +1217,6 @@ export type SpecTextView = {
   sourceAttachmentId: string | null;
   confirmedAt: string | null;
   updatedAt: string;
+  pdfFileUrl: string | null;
+  pdfFileName: string | null;
 };
