@@ -1,6 +1,12 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useState } from "react";
+import {
+  useActionState,
+  useEffect,
+  useMemo,
+  useState,
+  useTransition,
+} from "react";
 import {
   confirmSpecTextAction,
   generateSpecPdfAction,
@@ -79,6 +85,7 @@ function SpecRowsTable({ rows }: { rows: SpecBomRow[] }) {
   );
 }
 
+/** Button + startTransition (no <form>) — avoids nested-form hydration. */
 function SpecPdfDownloadButton({
   versionId,
   existingUrl,
@@ -88,10 +95,8 @@ function SpecPdfDownloadButton({
   existingUrl?: string | null;
   existingName?: string | null;
 }) {
-  const [pdfState, pdfAction, pdfPending] = useActionState(
-    generateSpecPdfAction,
-    initial,
-  );
+  const [pdfState, setPdfState] = useState<AttachmentActionState>(initial);
+  const [pdfPending, startTransition] = useTransition();
 
   useEffect(() => {
     if (pdfState.ok && pdfState.pdfUrl) {
@@ -104,20 +109,25 @@ function SpecPdfDownloadButton({
 
   return (
     <div className="spec-pdf-actions">
-      <form action={pdfAction}>
-        <input type="hidden" name="versionId" value={versionId} />
-        <button
-          type="submit"
-          disabled={pdfPending}
-          className="btn-secondary spec-pdf-btn"
-        >
-          {pdfPending
-            ? "生成中…"
-            : existingUrl || pdfState.pdfUrl
-              ? "重新生成／下载 PDF"
-              : "下载 PDF"}
-        </button>
-      </form>
+      <button
+        type="button"
+        disabled={pdfPending}
+        className="btn-secondary spec-pdf-btn"
+        onClick={() => {
+          startTransition(async () => {
+            const fd = new FormData();
+            fd.set("versionId", versionId);
+            const next = await generateSpecPdfAction(initial, fd);
+            setPdfState(next);
+          });
+        }}
+      >
+        {pdfPending
+          ? "生成中…"
+          : existingUrl || pdfState.pdfUrl
+            ? "重新生成／下载 PDF"
+            : "下载 PDF"}
+      </button>
       {linkUrl ? (
         <a
           href={linkUrl}
@@ -455,30 +465,28 @@ export function SpecExtractPanel({
                 {confirmPending ? "确认中…" : "确认规格／BOM"}
               </button>
             </div>
-            {justConfirmed || confirmedForAttachment ? (
-              <div className="spec-pdf-near-confirm">
-                <p className="muted">确认后可下载 PDF（表列＋全文）：</p>
-                <SpecPdfDownloadButton
-                  versionId={
-                    justConfirmed?.id || confirmedForAttachment!.id
-                  }
-                  existingUrl={
-                    justConfirmed && "pdfFileUrl" in justConfirmed
-                      ? justConfirmed.pdfFileUrl
-                      : confirmedForAttachment?.pdfFileUrl
-                  }
-                  existingName={
-                    justConfirmed && "pdfFileName" in justConfirmed
-                      ? justConfirmed.pdfFileName
-                      : confirmedForAttachment?.pdfFileName
-                  }
-                />
-              </div>
-            ) : null}
             <p className="muted">
               确认后写入全文＋表列；OCR／AI 不会自动覆盖；不会回填模版。
             </p>
           </form>
+          {justConfirmed || confirmedForAttachment ? (
+            <div className="spec-pdf-near-confirm">
+              <p className="muted">确认后可下载 PDF（表列＋全文）：</p>
+              <SpecPdfDownloadButton
+                versionId={justConfirmed?.id || confirmedForAttachment!.id}
+                existingUrl={
+                  justConfirmed && "pdfFileUrl" in justConfirmed
+                    ? justConfirmed.pdfFileUrl
+                    : confirmedForAttachment?.pdfFileUrl
+                }
+                existingName={
+                  justConfirmed && "pdfFileName" in justConfirmed
+                    ? justConfirmed.pdfFileName
+                    : confirmedForAttachment?.pdfFileName
+                }
+              />
+            </div>
+          ) : null}
         </>
       ) : (
         <>
