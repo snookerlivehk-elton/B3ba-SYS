@@ -17,7 +17,6 @@ export default function LoginPage() {
         placeItems: "center",
         background: "linear-gradient(160deg, #eef2f7 0%, #f8fafc 55%, #e8edf5 100%)",
         padding: "1.5rem",
-        position: "relative",
       }}
     >
       <form
@@ -31,6 +30,7 @@ export default function LoginPage() {
           borderRadius: 8,
           display: "grid",
           gap: "0.75rem",
+          position: "relative",
         }}
       >
         <div>
@@ -75,22 +75,20 @@ export default function LoginPage() {
         >
           {pending ? "登录中…" : "登录"}
         </button>
+        <p
+          aria-label="应用版本"
+          style={{
+            margin: "0.25rem 0 0",
+            fontSize: "0.75rem",
+            color: "#8b93a1",
+            letterSpacing: "0.02em",
+            userSelect: "none",
+            justifySelf: "start",
+          }}
+        >
+          v{APP_VERSION}
+        </p>
       </form>
-      <p
-        aria-label="应用版本"
-        style={{
-          position: "fixed",
-          left: "1rem",
-          bottom: "1rem",
-          margin: 0,
-          fontSize: "0.75rem",
-          color: "#8b93a1",
-          letterSpacing: "0.02em",
-          userSelect: "none",
-        }}
-      >
-        v{APP_VERSION}
-      </p>
     </main>
   );
 }
