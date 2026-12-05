@@ -31,7 +31,7 @@ export default async function CustomerDetailPage({
   const lead = await prisma.customerLead.findUnique({
     where: { id },
     include: {
-      party: { select: { id: true, name: true, role: true } },
+      party: { select: { id: true, name: true } },
       createdBy: { select: { name: true, email: true } },
       timelineEntries: {
         where: { voided: false },
@@ -88,8 +88,9 @@ export default async function CustomerDetailPage({
       select: {
         id: true,
         name: true,
-        role: true,
         contactName: true,
+        contactPhone: true,
+        contactEmail: true,
       },
     }),
     loadFieldLexicon(),

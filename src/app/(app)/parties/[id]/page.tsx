@@ -12,7 +12,6 @@ import {
   partyBackLink,
   partyTimelineHref,
 } from "@/lib/trading/partyReturnNav";
-import { PARTY_ROLE_LABELS } from "@/lib/trading/statusLabels";
 
 const TIMELINE_PREVIEW = 5;
 
@@ -58,7 +57,7 @@ export default async function PartyDetailPage({
   return (
     <ShellPage
       title={party.name}
-      description={`${PARTY_ROLE_LABELS[party.role]} · 建立者 ${creator}`}
+      description={`联络人 · 建立者 ${creator}`}
     >
       <Link href={back.href} className="party-back">
         {back.label}

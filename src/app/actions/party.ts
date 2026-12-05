@@ -11,10 +11,8 @@ import {
 } from "@/lib/trading/permissions";
 import {
   buildPartyFieldChanges,
-  parsePartyRole,
   partyValuesFromForm,
 } from "@/lib/trading/partyFields";
-import { PARTY_ROLE_LABELS } from "@/lib/trading/statusLabels";
 import { appendUpdateLog } from "@/lib/trading/appendUpdateLog";
 import { resolveNoteTitleTagFromForm } from "@/lib/trading/noteTitleTags";
 import {
@@ -48,16 +46,13 @@ export async function createPartyAction(
     throw e;
   }
 
-  const role = parsePartyRole(formData.get("role"));
-  if (!role) return formError("请选择角色：供货商或中介人");
-
   const values = partyValuesFromForm({
-    role,
     name: String(formData.get("name") || ""),
     contactName: String(formData.get("contactName") || ""),
     contactPhone: String(formData.get("contactPhone") || ""),
     contactEmail: String(formData.get("contactEmail") || ""),
     address: String(formData.get("address") || ""),
+    remarks: String(formData.get("remarks") || ""),
   });
 
   if (!values.name) return formError("请填写名称");
@@ -67,12 +62,12 @@ export async function createPartyAction(
   const party = await prisma.$transaction(async (tx) => {
     const created = await tx.party.create({
       data: {
-        role: values.role,
         name: values.name,
         contactName: values.contactName,
         contactPhone: values.contactPhone,
         contactEmail: values.contactEmail,
         address: values.address,
+        remarks: values.remarks,
         createdByUserId: ctx.userId,
       },
     });
@@ -83,7 +78,6 @@ export async function createPartyAction(
         actorUserId: ctx.userId,
         actorDisplayName: actor,
         name: created.name,
-        roleLabel: PARTY_ROLE_LABELS[created.role],
       }),
       tx,
     );
@@ -110,16 +104,13 @@ export async function updatePartyAction(
   const partyId = String(formData.get("partyId") || "").trim();
   if (!partyId) return formError("缺少 Party id");
 
-  const role = parsePartyRole(formData.get("role"));
-  if (!role) return formError("请选择角色：供货商或中介人");
-
   const values = partyValuesFromForm({
-    role,
     name: String(formData.get("name") || ""),
     contactName: String(formData.get("contactName") || ""),
     contactPhone: String(formData.get("contactPhone") || ""),
     contactEmail: String(formData.get("contactEmail") || ""),
     address: String(formData.get("address") || ""),
+    remarks: String(formData.get("remarks") || ""),
   });
 
   if (!values.name) return formError("请填写名称");
@@ -142,12 +133,12 @@ export async function updatePartyAction(
     await tx.party.update({
       where: { id: partyId },
       data: {
-        role: values.role,
         name: values.name,
         contactName: values.contactName,
         contactPhone: values.contactPhone,
         contactEmail: values.contactEmail,
         address: values.address,
+        remarks: values.remarks,
       },
     });
 

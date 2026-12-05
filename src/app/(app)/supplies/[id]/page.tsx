@@ -31,7 +31,7 @@ export default async function SupplyDetailPage({
   const offer = await prisma.supplyOffer.findUnique({
     where: { id },
     include: {
-      party: { select: { id: true, name: true, role: true } },
+      party: { select: { id: true, name: true } },
       createdBy: { select: { name: true, email: true } },
       packages: { orderBy: { sortOrder: "asc" } },
       timelineEntries: {
@@ -82,8 +82,9 @@ export default async function SupplyDetailPage({
       select: {
         id: true,
         name: true,
-        role: true,
         contactName: true,
+        contactPhone: true,
+        contactEmail: true,
       },
     }),
     loadFieldLexicon(),

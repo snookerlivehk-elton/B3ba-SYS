@@ -1,11 +1,11 @@
 # B3ba-SYS
 
-内部团队用的 GPU / AI 服务器设备 **货源 + 客源 + 供货商／中介人（Party）** 登录协作平台骨架（Phase 0，已对齐 **2026-12-05 产品修订**）。
+内部团队用的 GPU / AI 服务器设备 **货源 + 客源 + 联络人（Party）** 登录协作平台骨架（Phase 0，已对齐 **2026-12-05 产品修订**）。
 
 - **栈：** Next.js App Router · Prisma · PostgreSQL · Server Actions
 - **Auth：** 完全独立会话；**不**与 deco_sys SSO 耦合；`SYS_ADMIN` + `USER` + per-user **`canEdit`**
 - **可见性：** 默认**全员可看可编**（废止旧 R5「他人非 PII／公司名全遮罩」预设）
-- **IA：** **仅四页** — 货源／客源／供货商·中介人／设定（匹配不在一级导航）
+- **IA：** 货源／客源／**联络人**／待办／设定（匹配不在一级导航；Party = contacts only，废止供货商／中介人角色）
 - **数据：** 独立 Postgres；附件 blob → **阿里云 OSS**，元数据在 Postgres
 - **部署目标：** 阿里云（Alibaba Cloud）
 
@@ -52,7 +52,7 @@ npm run db:seed
 | `user-b@demo` | `USER` | true |
 | `user-c@demo` | `USER` | **false**（唯读演示） |
 
-另种子：Party「诚渊供应链」（供货商）、「星河中介」（中介人）；币种 `CNY`／`HKD`／`USD`／`USDT`；贸易条款 LC／SBLC／TT／COD／预付／共管／本票／USDT；交易地点仅 国内／香港／海外。
+另种子：联络人「诚渊供应链」「星河贸易」（无角色）；币种 `CNY`／`HKD`／`USD`／`USDT`；贸易条款 LC／SBLC／TT／COD／预付／共管／本票／USDT；交易地点仅 国内／香港／海外。
 
 ### 4. 开发服务器
 
@@ -81,14 +81,15 @@ npm test
 | `OSS_*` | 阿里云 OSS；未配置时本地 `uploads/` stub + `/api/files` |
 | `OPENROUTER_*` / `AI_*` | OpenRouter；默认 DeepSeek `deepseek/deepseek-v4.1-flash`。SYS_ADMIN 可在设定页改 **文字／Vision** 两槽（`SystemConfig` DB 优先，env 后备）。文字：校对／SPEC／填表；Vision：图 OCR。Key 仅伺服器 env，不进 UI |
 
-## 路由壳（Phase 0 · 四页 IA）
+## 路由壳（Phase 0 · IA）
 
 | 路由 | 说明 |
 |------|------|
 | `/` | 工作台 |
 | `/supplies` · `/supplies/[id]` | 货源（状态：在售／热门／已售／封存） |
 | `/customers` · `/customers/[id]` | 客源（状态：实客／一般／封存） |
-| `/parties` · `/parties/[id]` | 供货商·中介人名单 |
+| `/parties` · `/parties/[id]` | 联络人名单（contacts only；备注栏 + 更新日志） |
+| `/todos` | 待办 |
 | `/settings` | 系统设定（仅 `SYS_ADMIN`） |
 
 **不起用一级导航：** `/matches`（MatchHit 表可留 schema 供后期）。`/admin` 重定向到 `/settings`。

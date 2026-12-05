@@ -49,7 +49,7 @@ const offer = {
 
 const party = {
   id: "party-1",
-  role: "SUPPLIER",
+  role: null as string | null,
   name: "诚渊供应链",
   contactPhone: "+852-90000000",
   createdByUserId: "creator",

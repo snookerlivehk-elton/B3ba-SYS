@@ -19,8 +19,9 @@ export default async function NewSupplyPage() {
       select: {
         id: true,
         name: true,
-        role: true,
         contactName: true,
+        contactPhone: true,
+        contactEmail: true,
       },
     }),
     loadFieldLexicon(),
@@ -47,7 +48,7 @@ export default async function NewSupplyPage() {
       {parties.length === 0 ? (
         <p className="muted">
           尚无 Party。请先到{" "}
-          <Link href="/parties/new">供货商·中介人</Link> 建立联络人。
+          <Link href="/parties/new">联络人</Link> 建立一笔。
         </p>
       ) : (
         <SupplyCreateForm

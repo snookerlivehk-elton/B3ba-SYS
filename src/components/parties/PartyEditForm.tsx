@@ -1,13 +1,12 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import type { Party, PartyRole } from "@prisma/client";
+import type { Party } from "@prisma/client";
 import {
   updatePartyAction,
   type PartyActionState,
 } from "@/app/actions/party";
 import { DetailViewList, DetailViewRow } from "@/components/DetailView";
-import { PARTY_ROLE_LABELS } from "@/lib/trading/statusLabels";
 import { PartyFormFields } from "./PartyFormFields";
 
 const initial: PartyActionState = {};
@@ -19,12 +18,12 @@ export function PartyEditForm({
   party: Pick<
     Party,
     | "id"
-    | "role"
     | "name"
     | "contactName"
     | "contactPhone"
     | "contactEmail"
     | "address"
+    | "remarks"
   >;
   canEdit: boolean;
 }) {
@@ -40,15 +39,12 @@ export function PartyEditForm({
     return (
       <>
         <DetailViewList>
-          <DetailViewRow
-            label="角色"
-            value={PARTY_ROLE_LABELS[party.role as PartyRole]}
-          />
           <DetailViewRow label="名称" value={party.name} />
           <DetailViewRow label="联络人" value={party.contactName} />
           <DetailViewRow label="电话" value={party.contactPhone} />
           <DetailViewRow label="电邮" value={party.contactEmail} />
           <DetailViewRow label="地址" value={party.address} />
+          <DetailViewRow label="备注" value={party.remarks} />
         </DetailViewList>
         {state.ok && !state.error ? (
           <p className="form-msg--ok">已保存并写入更新日志</p>
@@ -75,12 +71,12 @@ export function PartyEditForm({
       <input type="hidden" name="partyId" value={party.id} />
       <PartyFormFields
         defaults={{
-          role: party.role as PartyRole,
           name: party.name,
           contactName: party.contactName,
           contactPhone: party.contactPhone,
           contactEmail: party.contactEmail,
           address: party.address,
+          remarks: party.remarks,
         }}
       />
       {state.error ? <p className="form-msg--error">{state.error}</p> : null}

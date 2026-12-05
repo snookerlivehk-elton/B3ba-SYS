@@ -3,7 +3,6 @@ import { ShellPage } from "@/components/ShellPage";
 import { prisma } from "@/lib/db";
 import { requireTradingContext } from "@/lib/auth/require";
 import { canEditRecords } from "@/lib/trading/permissions";
-import { PARTY_ROLE_LABELS } from "@/lib/trading/statusLabels";
 
 export default async function PartiesPage() {
   const ctx = await requireTradingContext();
@@ -19,8 +18,8 @@ export default async function PartiesPage() {
 
   return (
     <ShellPage
-      title="供货商·中介人"
-      description="Party 名单。建立时选角色：供货商｜中介人。所有变更写入更新日志。"
+      title="联络人"
+      description="Party 联络名单（不区分供货商／中介人）。所有变更写入更新日志。"
     >
       <div className="party-toolbar">
         <p className="party-toolbar__meta">
@@ -35,7 +34,7 @@ export default async function PartiesPage() {
       </div>
 
       {parties.length === 0 ? (
-        <p className="muted">尚无联络人。请先建立一笔 Party。</p>
+        <p className="muted">尚无联络人。请先建立一笔。</p>
       ) : (
         <ul className="party-list">
           {parties.map((party) => {
@@ -46,15 +45,15 @@ export default async function PartiesPage() {
                 <Link href={`/parties/${party.id}`} className="party-card">
                   <div className="party-card__row">
                     <span className="party-card__name">{party.name}</span>
-                    <span className="party-card__role">
-                      {PARTY_ROLE_LABELS[party.role]}
-                    </span>
                   </div>
                   <div className="party-card__meta">
                     {[party.contactName, party.contactPhone, party.contactEmail]
                       .filter(Boolean)
                       .join(" · ") || "无联络资讯"}
                   </div>
+                  {party.remarks ? (
+                    <div className="party-card__remarks">{party.remarks}</div>
+                  ) : null}
                   <div className="party-card__sub">
                     建立者 {creator} · 货源 {party._count.supplies} · 客源{" "}
                     {party._count.customers}

@@ -30,7 +30,7 @@ export type OfferLike = Record<string, unknown> & {
 export type PartyLike = Record<string, unknown> & {
   id: string;
   name: string;
-  role: string;
+  role?: string | null;
   createdByUserId?: string;
 };
 

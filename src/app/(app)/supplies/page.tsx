@@ -4,10 +4,7 @@ import { IncompleteBadge } from "@/components/supplies/IncompleteBadge";
 import { prisma } from "@/lib/db";
 import { requireTradingContext } from "@/lib/auth/require";
 import { canEditRecords } from "@/lib/trading/permissions";
-import {
-  PARTY_ROLE_LABELS,
-  SUPPLY_STATUS_LABELS,
-} from "@/lib/trading/statusLabels";
+import { SUPPLY_STATUS_LABELS } from "@/lib/trading/statusLabels";
 
 export default async function SuppliesPage() {
   const ctx = await requireTradingContext();
@@ -16,7 +13,7 @@ export default async function SuppliesPage() {
   const offers = await prisma.supplyOffer.findMany({
     orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }],
     include: {
-      party: { select: { name: true, role: true } },
+      party: { select: { name: true } },
       createdBy: { select: { name: true, email: true } },
     },
   });
@@ -84,7 +81,7 @@ function SupplyCard({
     quantityAvailable: number | null;
     isIncomplete: boolean;
     updatedAt: Date;
-    party: { name: string; role: keyof typeof PARTY_ROLE_LABELS };
+    party: { name: string };
     createdBy: { name: string | null; email: string };
   };
 }) {
@@ -120,7 +117,7 @@ function SupplyCard({
           </div>
         ) : null}
         <div className="party-card__meta">
-          {offer.party.name}（{PARTY_ROLE_LABELS[offer.party.role]}）
+          {offer.party.name}
           {subBits.length > 0 ? ` · ${subBits.join(" · ")}` : ""}
         </div>
         <div className="party-card__sub">

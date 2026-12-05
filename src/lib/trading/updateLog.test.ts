@@ -10,13 +10,15 @@ import { buildPartyFieldChanges, partyValuesFromForm } from "./partyFields";
 import type { Party } from "@prisma/client";
 
 function partyStub(
-  partial: Partial<Party> & Pick<Party, "id" | "name" | "role">,
+  partial: Partial<Party> & Pick<Party, "id" | "name">,
 ): Party {
   return {
+    role: null,
     contactName: null,
     contactPhone: null,
     contactEmail: null,
     address: null,
+    remarks: null,
     createdByUserId: "u1",
     lastTimelineAt: null,
     createdAt: new Date("2026-12-01T00:00:00.000Z"),
@@ -37,47 +39,47 @@ describe("party update-log planners", () => {
     expect(() => assertSubjectIds(incomplete)).toThrow(/partyId required/);
   });
 
-  it("plans CREATED log with actor + role", () => {
+  it("plans CREATED log with actor (no role)", () => {
     const log = planPartyCreatedLog({
       partyId: "p1",
       actorUserId: "u1",
       actorDisplayName: "业务用户 A",
       name: "诚渊供应链",
-      roleLabel: "供货商",
     });
     expect(log).toMatchObject({
       subjectType: "PARTY",
       partyId: "p1",
       eventType: "CREATED",
       actorUserId: "u1",
-      title: "建立联络人「诚渊供应链」（供货商）",
+      title: "建立联络人「诚渊供应链」",
     });
     expect(log.diff).toMatchObject({
       createdBy: "业务用户 A",
-      roleLabel: "供货商",
+      name: "诚渊供应链",
     });
+    expect(log.diff).not.toHaveProperty("roleLabel");
   });
 
-  it("plans one FIELD_CHANGE log per changed card field", () => {
+  it("plans one FIELD_CHANGE log per changed card field including remarks", () => {
     const before = partyStub({
       id: "p1",
       name: "旧名",
-      role: "SUPPLIER",
       contactPhone: "+852-1111",
+      remarks: "旧备注",
     });
     const after = partyValuesFromForm({
-      role: "INTERMEDIARY",
       name: "新名",
       contactPhone: "+852-2222",
       contactName: before.contactName,
       contactEmail: before.contactEmail,
       address: before.address,
+      remarks: "新备注",
     });
     const changes = buildPartyFieldChanges(before, after);
     expect(changes.map((c) => c.field).sort()).toEqual([
       "contactPhone",
       "name",
-      "role",
+      "remarks",
     ]);
 
     const logs = planPartyFieldChangeLogs({
@@ -92,20 +94,22 @@ describe("party update-log planners", () => {
     expect(logs.every((l) => l.partyId === "p1")).toBe(true);
     expect(logs.every((l) => l.actorUserId === "u1")).toBe(true);
 
-    const roleLog = logs.find((l) => (l.diff as { field: string }).field === "role");
-    expect(roleLog?.title).toBe("角色 : 供货商 -> 中介人");
-    expect(roleLog?.diff).toMatchObject({
-      field: "role",
-      from: "SUPPLIER",
-      to: "INTERMEDIARY",
-      changedBy: "业务用户 A",
-    });
     const nameLog = logs.find((l) => (l.diff as { field: string }).field === "name");
     expect(nameLog?.title).toBe("名称 : 旧名 -> 新名");
     const phoneLog = logs.find(
       (l) => (l.diff as { field: string }).field === "contactPhone",
     );
     expect(phoneLog?.title).toBe("电话 : +852-1111 -> +852-2222");
+    const remarksLog = logs.find(
+      (l) => (l.diff as { field: string }).field === "remarks",
+    );
+    expect(remarksLog?.title).toBe("备注 : 旧备注 -> 新备注");
+    expect(remarksLog?.diff).toMatchObject({
+      field: "remarks",
+      from: "旧备注",
+      to: "新备注",
+      changedBy: "业务用户 A",
+    });
   });
 
   it("plans NOTE log with free-text body and actor", () => {
@@ -129,13 +133,13 @@ describe("party update-log planners", () => {
     const before = partyStub({
       id: "p1",
       name: "同名",
-      role: "SUPPLIER",
       contactName: "王",
+      remarks: "备",
     });
     const after = partyValuesFromForm({
-      role: "SUPPLIER",
       name: "同名",
       contactName: "王",
+      remarks: "备",
     });
     expect(buildPartyFieldChanges(before, after)).toEqual([]);
     expect(

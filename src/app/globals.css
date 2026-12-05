@@ -242,6 +242,18 @@ textarea.field__control {
   word-break: break-word;
 }
 
+.party-card__remarks {
+  margin-top: 0.35rem;
+  font-size: 0.85rem;
+  color: #4b5563;
+  line-height: 1.4;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
 .party-card__sub {
   margin-top: 0.25rem;
   font-size: 0.8rem;

@@ -1,7 +1,6 @@
 import {
   AppRole,
   CustomerStatus,
-  PartyRole,
   PrismaClient,
   SupplyStatus,
 } from "@prisma/client";
@@ -134,18 +133,21 @@ async function main() {
   const partySupplier = await prisma.party.upsert({
     where: { id: "00000000-0000-4000-8000-000000000001" },
     update: {
-      role: PartyRole.SUPPLIER,
+      role: null,
       name: "诚渊供应链",
       contactName: "王经理",
       contactPhone: "+852-90001111",
+      contactEmail: "wang@chengyuan.example",
+      remarks: "主要货源联络",
       createdByUserId: admin.id,
     },
     create: {
       id: "00000000-0000-4000-8000-000000000001",
-      role: PartyRole.SUPPLIER,
       name: "诚渊供应链",
       contactName: "王经理",
       contactPhone: "+852-90001111",
+      contactEmail: "wang@chengyuan.example",
+      remarks: "主要货源联络",
       createdByUserId: admin.id,
     },
   });
@@ -153,18 +155,20 @@ async function main() {
   const partyIntermediary = await prisma.party.upsert({
     where: { id: "00000000-0000-4000-8000-000000000002" },
     update: {
-      role: PartyRole.INTERMEDIARY,
-      name: "星河中介",
-      contactName: "李中介",
+      role: null,
+      name: "星河贸易",
+      contactName: "李经理",
       contactPhone: "+86-13900000000",
+      contactEmail: "li@xinghe.example",
+      remarks: null,
       createdByUserId: userA.id,
     },
     create: {
       id: "00000000-0000-4000-8000-000000000002",
-      role: PartyRole.INTERMEDIARY,
-      name: "星河中介",
-      contactName: "李中介",
+      name: "星河贸易",
+      contactName: "李经理",
       contactPhone: "+86-13900000000",
+      contactEmail: "li@xinghe.example",
       createdByUserId: userA.id,
     },
   });
@@ -174,7 +178,6 @@ async function main() {
     actorUserId: string;
     actorName: string;
     partyName: string;
-    roleLabel: string;
   }) {
     const existing = await prisma.tradingTimelineEntry.findFirst({
       where: {
@@ -191,10 +194,9 @@ async function main() {
         partyId: args.partyId,
         eventType: "CREATED",
         actorUserId: args.actorUserId,
-        title: `建立联络人「${args.partyName}」（${args.roleLabel}）`,
+        title: `建立联络人「${args.partyName}」`,
         diff: {
           name: args.partyName,
-          roleLabel: args.roleLabel,
           createdBy: args.actorName,
         },
         createdAt,
@@ -211,14 +213,12 @@ async function main() {
     actorUserId: admin.id,
     actorName: admin.name || admin.email,
     partyName: partySupplier.name,
-    roleLabel: "供货商",
   });
   await ensurePartyCreatedLog({
     partyId: partyIntermediary.id,
     actorUserId: userA.id,
     actorName: userA.name || userA.email,
     partyName: partyIntermediary.name,
-    roleLabel: "中介人",
   });
 
   const supplyHot = await prisma.supplyOffer.upsert({
@@ -420,8 +420,8 @@ async function main() {
     userC: `${userC.email} (canEdit=false)`,
   });
   console.log("Seeded parties:", {
-    supplier: partySupplier.name,
-    intermediary: partyIntermediary.name,
+    partyA: partySupplier.name,
+    partyB: partyIntermediary.name,
   });
   const customerReal = await prisma.customerLead.upsert({
     where: { id: "00000000-0000-4000-8000-000000000201" },

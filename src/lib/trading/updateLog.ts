@@ -181,7 +181,6 @@ export function planPartyCreatedLog(args: {
   actorUserId: string;
   actorDisplayName: string;
   name: string;
-  roleLabel: string;
 }): AppendUpdateLogInput {
   return {
     subjectType: "PARTY",
@@ -189,11 +188,10 @@ export function planPartyCreatedLog(args: {
     eventType: "CREATED",
     actorUserId: args.actorUserId,
     actorDisplayName: args.actorDisplayName,
-    title: `建立联络人「${args.name}」（${args.roleLabel}）`,
+    title: `建立联络人「${args.name}」`,
     body: null,
     diff: {
       name: args.name,
-      roleLabel: args.roleLabel,
       createdBy: args.actorDisplayName,
     },
   };

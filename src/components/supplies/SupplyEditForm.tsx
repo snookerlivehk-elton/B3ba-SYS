@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import type { PackageTag, PartyRole, SupplyOffer, SupplyStatus } from "@prisma/client";
+import type { PackageTag, SupplyOffer, SupplyStatus } from "@prisma/client";
 import {
   updateSupplyAction,
   type SupplyActionState,
@@ -53,7 +53,7 @@ export function SupplyEditForm({
   >;
   parties: PartyOption[];
   canEdit: boolean;
-  party: { id: string; name: string; role: PartyRole };
+  party: { id: string; name: string };
   lexicon: FieldLexicon;
   currencies: string[];
 }) {
@@ -85,7 +85,6 @@ export function SupplyEditForm({
             value={
               <DetailPartyValue
                 name={party.name}
-                role={party.role}
                 href={partyDetailHref(party.id, {
                   from: "supply",
                   fromId: offer.id,

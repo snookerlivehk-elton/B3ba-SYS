@@ -36,7 +36,7 @@ export type SpecBomPdfInput = {
   brandName?: string;
   /** Offer / lead title */
   title: string;
-  /** Party (供货商／中介人) name */
+  /** Party (联络人) name */
   partyName: string;
   /** 货源 or 客源 */
   subjectKindLabel: string;

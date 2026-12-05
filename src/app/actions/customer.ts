@@ -73,7 +73,7 @@ export async function createCustomerAction(
       currency: values.currency,
     }) || "客源";
 
-  if (!values.partyId) return formError("请选择 Party（供货商／中介人）");
+  if (!values.partyId) return formError("请选择联络人");
 
   const party = await prisma.party.findUnique({ where: { id: values.partyId } });
   if (!party) return formError("找不到所选 Party");
@@ -168,7 +168,7 @@ export async function updateCustomerAction(
       currency: values.currency,
     }) || "客源";
 
-  if (!values.partyId) return formError("请选择 Party（供货商／中介人）");
+  if (!values.partyId) return formError("请选择联络人");
 
   const existing = await prisma.customerLead.findUnique({
     where: { id: customerLeadId },
