@@ -22,8 +22,8 @@ export default async function EditUserPage({
       title={user.name?.trim() || user.email}
       description={`${roleLabel(user.role)} · 编辑资料／canEdit／重设密码`}
     >
-      <Link href="/settings" className="party-back">
-        ← 返回设定
+      <Link href="/settings/users" className="party-back">
+        ← 返回使用者
       </Link>
       <UserEditForm user={user} />
     </ShellPage>

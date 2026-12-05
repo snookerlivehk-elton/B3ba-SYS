@@ -53,11 +53,11 @@ describe("permissions (2026-12-05 public + canEdit)", () => {
     expect(() => assertCanAccessSettings(admin)).not.toThrow();
   });
 
-  it("keeps canEdit gate independent of settings access", () => {
-    // USER with canEdit still cannot open Settings
+  it("keeps canEdit gate independent of system-settings access", () => {
+    // USER with canEdit still cannot manage SYS_ADMIN settings categories
     expect(canEditRecords(editor)).toBe(true);
     expect(canManageSettings(editor)).toBe(false);
-    // USER without canEdit cannot edit records or settings
+    // USER without canEdit cannot edit records or system settings
     expect(canEditRecords(reader)).toBe(false);
     expect(canManageSettings(reader)).toBe(false);
   });

@@ -52,7 +52,25 @@ async function requireAdminOrError(): Promise<
 
 function revalidateSettings(userId?: string) {
   revalidatePath("/settings");
+  revalidatePath("/settings/users");
   if (userId) revalidatePath(`/settings/users/${userId}`);
+}
+
+function revalidateCurrencySettings() {
+  revalidatePath("/settings");
+  revalidatePath("/settings/currencies");
+}
+
+function revalidateTradeTermSettings() {
+  revalidatePath("/settings");
+  revalidatePath("/settings/trade-terms");
+  revalidatePath("/supplies/new");
+  revalidatePath("/customers/new");
+}
+
+function revalidateAiModelSettings() {
+  revalidatePath("/settings");
+  revalidatePath("/settings/ai-models");
 }
 
 async function refreshOwnSessionIfNeeded(args: {
@@ -208,7 +226,7 @@ export async function addCurrencyAction(
     });
   }
 
-  revalidatePath("/settings");
+  revalidateCurrencySettings();
   return { ok: true, message: `已加入币种 ${values.code}` };
 }
 
@@ -251,9 +269,7 @@ export async function addTradeTermAction(
     });
   }
 
-  revalidatePath("/settings");
-  revalidatePath("/supplies/new");
-  revalidatePath("/customers/new");
+  revalidateTradeTermSettings();
   return { ok: true, message: `已加入贸易条款 ${values.code}` };
 }
 
@@ -286,6 +302,7 @@ export async function updateTradeTermAction(
   });
 
   revalidatePath("/settings");
+  revalidatePath("/settings/trade-terms");
   return { ok: true, message: `已更新 ${existing.code}` };
 }
 
@@ -310,9 +327,7 @@ export async function deactivateTradeTermAction(
     data: { isActive: false },
   });
 
-  revalidatePath("/settings");
-  revalidatePath("/supplies/new");
-  revalidatePath("/customers/new");
+  revalidateTradeTermSettings();
   return { ok: true, message: `已停用 ${existing.code}` };
 }
 
@@ -330,7 +345,7 @@ export async function updateAiModelsAction(
   await upsertSystemConfigValue(AI_TEXT_MODEL_KEY, textModel);
   await upsertSystemConfigValue(AI_VISION_MODEL_KEY, visionModel);
 
-  revalidatePath("/settings");
+  revalidateAiModelSettings();
   return {
     ok: true,
     message:
