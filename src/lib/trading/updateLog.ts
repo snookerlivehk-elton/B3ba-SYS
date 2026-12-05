@@ -22,6 +22,9 @@ export type AppendUpdateLogInput = {
   titleTag?: string | null;
   reminderDueAt?: Date | null;
   diff?: Record<string, unknown> | null;
+  /** e.g. DEAL — link back from synced 洽谈 notes (#16) */
+  relatedEntityType?: string | null;
+  relatedEntityId?: string | null;
 };
 
 /** Build a TEMPLATE_NOTE_CHANGE entry title/diff (not a timeline NOTE body). */
@@ -54,6 +57,104 @@ export function assertSubjectIds(input: AppendUpdateLogInput): void {
   }
 }
 
+type FieldChangeRow = {
+  field: string;
+  from: string | null;
+  to: string | null;
+  title: string;
+  isTemplateNote?: boolean;
+  isStatus?: boolean;
+};
+
+type SubjectIds = {
+  subjectType: UpdateLogSubjectType;
+  supplyOfferId?: string;
+  customerLeadId?: string;
+  partyId?: string;
+};
+
+/** Shared FIELD / STATUS / TEMPLATE_NOTE_CHANGE planner for supply / customer / party. */
+function planSubjectFieldChangeLogs(args: {
+  subject: SubjectIds;
+  actorUserId: string;
+  actorDisplayName: string;
+  changes: FieldChangeRow[];
+  /** Party edits are plain FIELD_CHANGE only (no template/status flags). */
+  allowTemplateAndStatus?: boolean;
+}): AppendUpdateLogInput[] {
+  const allow = args.allowTemplateAndStatus ?? false;
+  return args.changes.map((change) => {
+    if (allow && change.isTemplateNote) {
+      const note = buildTemplateNoteChange({
+        actorDisplayName: args.actorDisplayName,
+        from: change.from,
+        to: change.to,
+      });
+      return {
+        ...args.subject,
+        actorUserId: args.actorUserId,
+        actorDisplayName: args.actorDisplayName,
+        ...note,
+        body: null,
+      };
+    }
+
+    const eventType =
+      allow && change.isStatus
+        ? ("STATUS_CHANGE" as const)
+        : ("FIELD_CHANGE" as const);
+
+    return {
+      ...args.subject,
+      eventType,
+      actorUserId: args.actorUserId,
+      actorDisplayName: args.actorDisplayName,
+      title: change.title,
+      body: null,
+      diff: {
+        field: change.field,
+        from: change.from,
+        to: change.to,
+        changedBy: args.actorDisplayName,
+      },
+    };
+  });
+}
+
+function planSubjectNoteLog(args: {
+  subject: SubjectIds;
+  actorUserId: string;
+  actorDisplayName: string;
+  body: string;
+  titleTag?: string | null;
+  reminderDueAt?: Date | null;
+  includeReminderInDiff: boolean;
+}): AppendUpdateLogInput {
+  const titleTag = args.titleTag?.trim() || null;
+  const diff: Record<string, unknown> = {
+    kind: "timeline_note",
+    authoredBy: args.actorDisplayName,
+    titleTag,
+  };
+  if (args.includeReminderInDiff) {
+    diff.reminderDueAt = args.reminderDueAt?.toISOString() ?? null;
+  }
+  return {
+    ...args.subject,
+    eventType: "NOTE",
+    actorUserId: args.actorUserId,
+    actorDisplayName: args.actorDisplayName,
+    title: formatNoteEntryTitle({
+      actorDisplayName: args.actorDisplayName,
+      titleTag,
+    }),
+    body: args.body,
+    titleTag,
+    reminderDueAt: args.reminderDueAt ?? null,
+    diff,
+  };
+}
+
 /** Pure planner: party FIELD_CHANGE rows from a card edit. */
 export function planPartyFieldChangeLogs(args: {
   partyId: string;
@@ -66,21 +167,13 @@ export function planPartyFieldChangeLogs(args: {
     title: string;
   }>;
 }): AppendUpdateLogInput[] {
-  return args.changes.map((change) => ({
-    subjectType: "PARTY" as const,
-    partyId: args.partyId,
-    eventType: "FIELD_CHANGE" as const,
+  return planSubjectFieldChangeLogs({
+    subject: { subjectType: "PARTY", partyId: args.partyId },
     actorUserId: args.actorUserId,
     actorDisplayName: args.actorDisplayName,
-    title: change.title,
-    body: null,
-    diff: {
-      field: change.field,
-      from: change.from,
-      to: change.to,
-      changedBy: args.actorDisplayName,
-    },
-  }));
+    changes: args.changes,
+    allowTemplateAndStatus: false,
+  });
 }
 
 export function planPartyCreatedLog(args: {
@@ -113,25 +206,14 @@ export function planPartyNoteLog(args: {
   body: string;
   titleTag?: string | null;
 }): AppendUpdateLogInput {
-  const titleTag = args.titleTag?.trim() || null;
-  return {
-    subjectType: "PARTY",
-    partyId: args.partyId,
-    eventType: "NOTE",
+  return planSubjectNoteLog({
+    subject: { subjectType: "PARTY", partyId: args.partyId },
     actorUserId: args.actorUserId,
     actorDisplayName: args.actorDisplayName,
-    title: formatNoteEntryTitle({
-      actorDisplayName: args.actorDisplayName,
-      titleTag,
-    }),
     body: args.body,
-    titleTag,
-    diff: {
-      kind: "timeline_note",
-      authoredBy: args.actorDisplayName,
-      titleTag,
-    },
-  };
+    titleTag: args.titleTag,
+    includeReminderInDiff: false,
+  });
 }
 
 export function planSupplyCreatedLog(args: {
@@ -176,42 +258,15 @@ export function planSupplyFieldChangeLogs(args: {
     isStatus?: boolean;
   }>;
 }): AppendUpdateLogInput[] {
-  return args.changes.map((change) => {
-    if (change.isTemplateNote) {
-      const note = buildTemplateNoteChange({
-        actorDisplayName: args.actorDisplayName,
-        from: change.from,
-        to: change.to,
-      });
-      return {
-        subjectType: "SUPPLY_OFFER" as const,
-        supplyOfferId: args.supplyOfferId,
-        actorUserId: args.actorUserId,
-        actorDisplayName: args.actorDisplayName,
-        ...note,
-        body: null,
-      };
-    }
-
-    const eventType = change.isStatus
-      ? ("STATUS_CHANGE" as const)
-      : ("FIELD_CHANGE" as const);
-
-    return {
-      subjectType: "SUPPLY_OFFER" as const,
+  return planSubjectFieldChangeLogs({
+    subject: {
+      subjectType: "SUPPLY_OFFER",
       supplyOfferId: args.supplyOfferId,
-      eventType,
-      actorUserId: args.actorUserId,
-      actorDisplayName: args.actorDisplayName,
-      title: change.title,
-      body: null,
-      diff: {
-        field: change.field,
-        from: change.from,
-        to: change.to,
-        changedBy: args.actorDisplayName,
-      },
-    };
+    },
+    actorUserId: args.actorUserId,
+    actorDisplayName: args.actorDisplayName,
+    changes: args.changes,
+    allowTemplateAndStatus: true,
   });
 }
 
@@ -227,21 +282,16 @@ export function planSupplyPackageChangeLogs(args: {
     title: string;
   }>;
 }): AppendUpdateLogInput[] {
-  return args.changes.map((change) => ({
-    subjectType: "SUPPLY_OFFER" as const,
-    supplyOfferId: args.supplyOfferId,
-    eventType: "FIELD_CHANGE" as const,
+  return planSubjectFieldChangeLogs({
+    subject: {
+      subjectType: "SUPPLY_OFFER",
+      supplyOfferId: args.supplyOfferId,
+    },
     actorUserId: args.actorUserId,
     actorDisplayName: args.actorDisplayName,
-    title: change.title,
-    body: null,
-    diff: {
-      field: change.field,
-      from: change.from,
-      to: change.to,
-      changedBy: args.actorDisplayName,
-    },
-  }));
+    changes: args.changes,
+    allowTemplateAndStatus: false,
+  });
 }
 
 export function planSupplyNoteLog(args: {
@@ -252,27 +302,18 @@ export function planSupplyNoteLog(args: {
   titleTag?: string | null;
   reminderDueAt?: Date | null;
 }): AppendUpdateLogInput {
-  const titleTag = args.titleTag?.trim() || null;
-  return {
-    subjectType: "SUPPLY_OFFER",
-    supplyOfferId: args.supplyOfferId,
-    eventType: "NOTE",
+  return planSubjectNoteLog({
+    subject: {
+      subjectType: "SUPPLY_OFFER",
+      supplyOfferId: args.supplyOfferId,
+    },
     actorUserId: args.actorUserId,
     actorDisplayName: args.actorDisplayName,
-    title: formatNoteEntryTitle({
-      actorDisplayName: args.actorDisplayName,
-      titleTag,
-    }),
     body: args.body,
-    titleTag,
-    reminderDueAt: args.reminderDueAt ?? null,
-    diff: {
-      kind: "timeline_note",
-      authoredBy: args.actorDisplayName,
-      titleTag,
-      reminderDueAt: args.reminderDueAt?.toISOString() ?? null,
-    },
-  };
+    titleTag: args.titleTag,
+    reminderDueAt: args.reminderDueAt,
+    includeReminderInDiff: true,
+  });
 }
 
 export function planCustomerCreatedLog(args: {
@@ -317,42 +358,15 @@ export function planCustomerFieldChangeLogs(args: {
     isStatus?: boolean;
   }>;
 }): AppendUpdateLogInput[] {
-  return args.changes.map((change) => {
-    if (change.isTemplateNote) {
-      const note = buildTemplateNoteChange({
-        actorDisplayName: args.actorDisplayName,
-        from: change.from,
-        to: change.to,
-      });
-      return {
-        subjectType: "CUSTOMER_LEAD" as const,
-        customerLeadId: args.customerLeadId,
-        actorUserId: args.actorUserId,
-        actorDisplayName: args.actorDisplayName,
-        ...note,
-        body: null,
-      };
-    }
-
-    const eventType = change.isStatus
-      ? ("STATUS_CHANGE" as const)
-      : ("FIELD_CHANGE" as const);
-
-    return {
-      subjectType: "CUSTOMER_LEAD" as const,
+  return planSubjectFieldChangeLogs({
+    subject: {
+      subjectType: "CUSTOMER_LEAD",
       customerLeadId: args.customerLeadId,
-      eventType,
-      actorUserId: args.actorUserId,
-      actorDisplayName: args.actorDisplayName,
-      title: change.title,
-      body: null,
-      diff: {
-        field: change.field,
-        from: change.from,
-        to: change.to,
-        changedBy: args.actorDisplayName,
-      },
-    };
+    },
+    actorUserId: args.actorUserId,
+    actorDisplayName: args.actorDisplayName,
+    changes: args.changes,
+    allowTemplateAndStatus: true,
   });
 }
 
@@ -364,27 +378,18 @@ export function planCustomerNoteLog(args: {
   titleTag?: string | null;
   reminderDueAt?: Date | null;
 }): AppendUpdateLogInput {
-  const titleTag = args.titleTag?.trim() || null;
-  return {
-    subjectType: "CUSTOMER_LEAD",
-    customerLeadId: args.customerLeadId,
-    eventType: "NOTE",
+  return planSubjectNoteLog({
+    subject: {
+      subjectType: "CUSTOMER_LEAD",
+      customerLeadId: args.customerLeadId,
+    },
     actorUserId: args.actorUserId,
     actorDisplayName: args.actorDisplayName,
-    title: formatNoteEntryTitle({
-      actorDisplayName: args.actorDisplayName,
-      titleTag,
-    }),
     body: args.body,
-    titleTag,
-    reminderDueAt: args.reminderDueAt ?? null,
-    diff: {
-      kind: "timeline_note",
-      authoredBy: args.actorDisplayName,
-      titleTag,
-      reminderDueAt: args.reminderDueAt?.toISOString() ?? null,
-    },
-  };
+    titleTag: args.titleTag,
+    reminderDueAt: args.reminderDueAt,
+    includeReminderInDiff: true,
+  });
 }
 
 export function planAttachmentUploadLog(args: {
