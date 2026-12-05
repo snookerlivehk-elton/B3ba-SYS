@@ -9,6 +9,7 @@ import {
 } from "react";
 import {
   confirmSpecTextAction,
+  deleteSpecTextAction,
   generateSpecPdfAction,
   saveSpecTextDraftAction,
   startSpecOcrPipelineAction,
@@ -183,6 +184,10 @@ export function SpecExtractPanel({
     confirmSpecTextAction,
     initial,
   );
+  const [delSpecState, delSpecAction, delSpecPending] = useActionState(
+    deleteSpecTextAction,
+    initial,
+  );
 
   const activeAttachmentId =
     selectedAttachmentId ||
@@ -303,14 +308,34 @@ export function SpecExtractPanel({
                 </p>
                 <SpecRowsTable rows={c.structuredRows} />
                 <pre className="contract-pre">{c.bodyText}</pre>
-                <SpecPdfDownloadButton
-                  versionId={c.id}
-                  existingUrl={c.pdfFileUrl}
-                  existingName={c.pdfFileName}
-                />
+                <div className="contract-draft__actions">
+                  <SpecPdfDownloadButton
+                    versionId={c.id}
+                    existingUrl={c.pdfFileUrl}
+                    existingName={c.pdfFileName}
+                  />
+                  {canEdit ? (
+                    <form action={delSpecAction}>
+                      <input type="hidden" name="versionId" value={c.id} />
+                      <button
+                        type="submit"
+                        className="btn-secondary btn-secondary--compact"
+                        disabled={delSpecPending}
+                      >
+                        {delSpecPending ? "删除中…" : "删除此提取"}
+                      </button>
+                    </form>
+                  ) : null}
+                </div>
               </div>
             );
           })}
+          {delSpecState.error ? (
+            <p className="form-msg--error">{delSpecState.error}</p>
+          ) : null}
+          {delSpecState.ok && delSpecState.message ? (
+            <p className="form-msg--ok">{delSpecState.message}</p>
+          ) : null}
         </div>
       ) : (
         <p className="muted">尚无已确认的规格／BOM 提取</p>
