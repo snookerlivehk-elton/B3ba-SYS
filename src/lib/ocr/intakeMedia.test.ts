@@ -85,8 +85,13 @@ describe("intake OCR media helpers", () => {
     expect(parts[1]!.mimeType).toBe("image/jpeg");
   });
 
-  it("ocrPromptForPurpose covers intake", () => {
+  it("ocrPromptForPurpose covers intake／contract／spec／document", () => {
     expect(ocrPromptForPurpose("intake")).toMatch(/inquiry|offer|trading/i);
     expect(ocrPromptForPurpose("contract")).toMatch(/contract/i);
+    expect(ocrPromptForPurpose("spec")).toMatch(/SPEC|BOM/i);
+    expect(ocrPromptForPurpose("document")).toMatch(/business document/i);
+    // Missing purpose must not silently pick SPEC — default is contract.
+    expect(ocrPromptForPurpose(undefined)).toMatch(/contract/i);
+    expect(ocrPromptForPurpose(undefined)).not.toMatch(/SPEC|BOM/i);
   });
 });

@@ -8,6 +8,7 @@ import {
   TextRun,
   convertInchesToTwip,
 } from "docx";
+import { BRAND_DEFAULT, formatGeneratedAt } from "@/lib/pdf/chrome";
 
 export type DocGenDocxInput = {
   brandName?: string;
@@ -16,19 +17,6 @@ export type DocGenDocxInput = {
   bodyText: string;
   generatedAt?: Date;
 };
-
-const BRAND_DEFAULT = "VH systems";
-
-function formatGeneratedAt(d: Date): string {
-  return d.toLocaleString("zh-CN", {
-    timeZone: "Asia/Shanghai",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
 
 function bodyParagraphs(bodyText: string): Paragraph[] {
   const raw = (bodyText || "").replace(/\r\n/g, "\n").trim() || "（空）";

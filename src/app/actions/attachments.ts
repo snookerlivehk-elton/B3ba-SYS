@@ -576,6 +576,7 @@ export async function startOcrPipelineAction(
     mimeType,
     fileName,
     hintText: pasteText,
+    purpose: "contract",
   });
 
   const proof = await proofreadContractText({
@@ -931,6 +932,7 @@ export async function startSpecOcrPipelineAction(
     mimeType,
     fileName,
     hintText: pasteText,
+    purpose: "spec",
   });
 
   const extracted = await extractSpecBom({

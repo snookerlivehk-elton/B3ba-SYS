@@ -18,6 +18,11 @@ describe("StubOcrProvider", () => {
     expect(r.note).toMatch(/OCR/);
   });
 
+  it("spec purpose uses SPEC／BOM empty note", async () => {
+    const r = await new StubOcrProvider().extract({ purpose: "spec" });
+    expect(r.note || "").toMatch(/SPEC|BOM|规格/i);
+  });
+
   it("intake purpose uses paste-friendly empty note", async () => {
     const r = await new StubOcrProvider().extract({ purpose: "intake" });
     expect(r.text).toBe("");
