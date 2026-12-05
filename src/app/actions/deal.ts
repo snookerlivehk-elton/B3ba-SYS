@@ -1,0 +1,285 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { prisma } from "@/lib/db";
+import { requireTradingContext } from "@/lib/auth/require";
+import {
+  PermissionError,
+  assertCanEdit,
+  canEditRecords,
+} from "@/lib/trading/permissions";
+import { appendDealUpdateLog } from "@/lib/trading/appendDealUpdateLog";
+import { appendUpdateLog } from "@/lib/trading/appendUpdateLog";
+import {
+  customerDisplayLabel,
+  parseDealStatus,
+  supplyDisplayLabel,
+} from "@/lib/trading/dealLabels";
+import { resolveNoteTitleTag } from "@/lib/trading/noteTitleTags";
+import {
+  planDealCreatedLog,
+  planDealNoteLog,
+  planDealStatusChangeLog,
+  planSyncedLinkedNotes,
+} from "@/lib/trading/dealUpdateLog";
+
+export type DealActionState = {
+  error?: string;
+  ok?: boolean;
+};
+
+function actorDisplayName(ctx: { name: string | null; email: string }): string {
+  return ctx.name?.trim() || ctx.email;
+}
+
+function formError(message: string): DealActionState {
+  return { error: message };
+}
+
+function uniqueIds(raw: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const id of raw) {
+    const trimmed = id.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+  }
+  return out;
+}
+
+function revalidateDealPaths(args: {
+  dealId: string;
+  supplyOfferId: string;
+  customerLeadIds: string[];
+}) {
+  revalidatePath(`/deals/${args.dealId}`);
+  revalidatePath(`/supplies/${args.supplyOfferId}`);
+  revalidatePath(`/supplies/${args.supplyOfferId}/timeline`);
+  for (const customerLeadId of args.customerLeadIds) {
+    revalidatePath(`/customers/${customerLeadId}`);
+    revalidatePath(`/customers/${customerLeadId}/timeline`);
+  }
+}
+
+export async function createDealAction(
+  _prev: DealActionState,
+  formData: FormData,
+): Promise<DealActionState> {
+  const ctx = await requireTradingContext();
+  try {
+    assertCanEdit(ctx);
+  } catch (e) {
+    if (e instanceof PermissionError) return formError(e.message);
+    throw e;
+  }
+
+  const supplyOfferId = String(formData.get("supplyOfferId") || "").trim();
+  const customerLeadIds = uniqueIds(formData.getAll("customerLeadIds").map(String));
+
+  if (!supplyOfferId) return formError("请选择货源");
+  if (customerLeadIds.length === 0) return formError("请至少选择一位客源");
+
+  const supply = await prisma.supplyOffer.findUnique({
+    where: { id: supplyOfferId },
+    select: { id: true, title: true, brand: true, model: true },
+  });
+  if (!supply) return formError("找不到该货源");
+
+  const customers = await prisma.customerLead.findMany({
+    where: { id: { in: customerLeadIds } },
+    select: { id: true, title: true, companyName: true },
+  });
+  if (customers.length !== customerLeadIds.length) {
+    return formError("部分客源不存在，请重新选择");
+  }
+
+  const actor = actorDisplayName(ctx);
+  const supplyLabel = supplyDisplayLabel(supply);
+  const customerLabels = customerLeadIds.map((id) => {
+    const c = customers.find((row) => row.id === id)!;
+    return customerDisplayLabel(c);
+  });
+
+  const deal = await prisma.$transaction(async (tx) => {
+    const created = await tx.deal.create({
+      data: {
+        supplyOfferId,
+        status: "CONTINUE",
+        createdByUserId: ctx.userId,
+        participants: {
+          create: customerLeadIds.map((customerLeadId) => ({ customerLeadId })),
+        },
+      },
+    });
+
+    await appendDealUpdateLog(
+      planDealCreatedLog({
+        dealId: created.id,
+        actorUserId: ctx.userId,
+        actorDisplayName: actor,
+        supplyLabel,
+        customerLabels,
+      }),
+      tx,
+    );
+
+    return created;
+  });
+
+  revalidateDealPaths({
+    dealId: deal.id,
+    supplyOfferId,
+    customerLeadIds,
+  });
+  redirect(`/deals/${deal.id}`);
+}
+
+export async function addDealNoteAction(
+  _prev: DealActionState,
+  formData: FormData,
+): Promise<DealActionState> {
+  const ctx = await requireTradingContext();
+  try {
+    assertCanEdit(ctx);
+  } catch (e) {
+    if (e instanceof PermissionError) return formError(e.message);
+    throw e;
+  }
+
+  if (!canEditRecords(ctx)) {
+    return formError("Edit permission is disabled for this user");
+  }
+
+  const dealId = String(formData.get("dealId") || "").trim();
+  const body = String(formData.get("body") || "").trim();
+  if (!dealId) return formError("缺少洽谈 id");
+  if (!body) return formError("请输入日志内容");
+
+  const titleTag = resolveNoteTitleTag({
+    titleTag: String(formData.get("titleTag") || ""),
+    titleTagCustom: String(formData.get("titleTagCustom") || ""),
+  });
+  const syncToLinked = formData.get("syncToLinked") === "on";
+
+  const deal = await prisma.deal.findUnique({
+    where: { id: dealId },
+    include: {
+      participants: { select: { customerLeadId: true } },
+    },
+  });
+  if (!deal) return formError("找不到该洽谈");
+
+  const actor = actorDisplayName(ctx);
+  const customerLeadIds = deal.participants.map((p) => p.customerLeadId);
+
+  await prisma.$transaction(async (tx) => {
+    await appendDealUpdateLog(
+      planDealNoteLog({
+        dealId,
+        actorUserId: ctx.userId,
+        actorDisplayName: actor,
+        body,
+        titleTag,
+        syncToLinked,
+      }),
+      tx,
+    );
+
+    if (syncToLinked) {
+      const mirrors = planSyncedLinkedNotes({
+        dealId,
+        supplyOfferId: deal.supplyOfferId,
+        customerLeadIds,
+        actorUserId: ctx.userId,
+        actorDisplayName: actor,
+        body,
+        titleTag,
+      });
+      for (const mirror of mirrors) {
+        await appendUpdateLog(
+          {
+            subjectType: mirror.subjectType,
+            supplyOfferId: mirror.supplyOfferId,
+            customerLeadId: mirror.customerLeadId,
+            eventType: mirror.eventType,
+            actorUserId: mirror.actorUserId,
+            actorDisplayName: mirror.actorDisplayName,
+            title: mirror.title,
+            body: mirror.body,
+            titleTag: mirror.titleTag,
+            relatedEntityType: mirror.relatedEntityType,
+            relatedEntityId: mirror.relatedEntityId,
+            diff: mirror.diff,
+          },
+          tx,
+        );
+      }
+    }
+  });
+
+  revalidateDealPaths({
+    dealId,
+    supplyOfferId: deal.supplyOfferId,
+    customerLeadIds,
+  });
+  return { ok: true };
+}
+
+export async function updateDealStatusAction(
+  _prev: DealActionState,
+  formData: FormData,
+): Promise<DealActionState> {
+  const ctx = await requireTradingContext();
+  try {
+    assertCanEdit(ctx);
+  } catch (e) {
+    if (e instanceof PermissionError) return formError(e.message);
+    throw e;
+  }
+
+  const dealId = String(formData.get("dealId") || "").trim();
+  const status = parseDealStatus(formData.get("status"));
+  if (!dealId) return formError("缺少洽谈 id");
+  if (!status) return formError("请选择状态：继续／终止");
+
+  const deal = await prisma.deal.findUnique({
+    where: { id: dealId },
+    include: {
+      participants: { select: { customerLeadId: true } },
+    },
+  });
+  if (!deal) return formError("找不到该洽谈");
+
+  if (deal.status === status) {
+    return { ok: true };
+  }
+
+  const actor = actorDisplayName(ctx);
+  const customerLeadIds = deal.participants.map((p) => p.customerLeadId);
+
+  await prisma.$transaction(async (tx) => {
+    await tx.deal.update({
+      where: { id: dealId },
+      data: { status },
+    });
+    await appendDealUpdateLog(
+      planDealStatusChangeLog({
+        dealId,
+        actorUserId: ctx.userId,
+        actorDisplayName: actor,
+        from: deal.status,
+        to: status,
+      }),
+      tx,
+    );
+  });
+
+  revalidateDealPaths({
+    dealId,
+    supplyOfferId: deal.supplyOfferId,
+    customerLeadIds,
+  });
+  return { ok: true };
+}

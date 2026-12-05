@@ -3,11 +3,16 @@ import { notFound } from "next/navigation";
 import { ShellPage } from "@/components/ShellPage";
 import { AttachmentSummary } from "@/components/AttachmentSummary";
 import { TimelinePreviewHeader } from "@/components/TimelinePreview";
+import { ActiveDealsSummary } from "@/components/deals/ActiveDealsSummary";
 import { IncompleteBadge } from "@/components/supplies/IncompleteBadge";
 import { CustomerEditForm } from "@/components/customers/CustomerEditForm";
 import { CustomerTimeline } from "@/components/customers/CustomerTimeline";
 import { prisma } from "@/lib/db";
 import { requireTradingContext } from "@/lib/auth/require";
+import {
+  customerDisplayLabel,
+  supplyDisplayLabel,
+} from "@/lib/trading/dealLabels";
 import { canEditRecords } from "@/lib/trading/permissions";
 import { CUSTOMER_STATUS_LABELS } from "@/lib/trading/statusLabels";
 
@@ -44,6 +49,27 @@ export default async function CustomerDetailPage({
           displayTitle: true,
           fileName: true,
         },
+      },
+      dealParticipants: {
+        where: { deal: { status: "CONTINUE" } },
+        include: {
+          deal: {
+            include: {
+              supplyOffer: {
+                select: { id: true, title: true, brand: true, model: true },
+              },
+              participants: {
+                include: {
+                  customerLead: {
+                    select: { id: true, title: true, companyName: true },
+                  },
+                },
+                orderBy: { createdAt: "asc" },
+              },
+            },
+          },
+        },
+        orderBy: { createdAt: "desc" },
       },
       _count: {
         select: {
@@ -93,6 +119,23 @@ export default async function CustomerDetailPage({
           party={lead.party}
           parties={parties}
           canEdit={canEdit}
+        />
+      </section>
+
+      <section className="party-section">
+        <h2 className="party-section__title">进行中洽谈</h2>
+        <ActiveDealsSummary
+          canEdit={canEdit}
+          newHref={`/deals/new?customerId=${lead.id}`}
+          deals={lead.dealParticipants.map(({ deal }) => ({
+            id: deal.id,
+            status: deal.status,
+            supplyLabel: supplyDisplayLabel(deal.supplyOffer),
+            customerLabels: deal.participants.map((p) =>
+              customerDisplayLabel(p.customerLead),
+            ),
+            updatedAt: deal.updatedAt,
+          }))}
         />
       </section>
 

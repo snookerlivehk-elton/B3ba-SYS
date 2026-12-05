@@ -3,11 +3,16 @@ import { notFound } from "next/navigation";
 import { ShellPage } from "@/components/ShellPage";
 import { AttachmentSummary } from "@/components/AttachmentSummary";
 import { TimelinePreviewHeader } from "@/components/TimelinePreview";
+import { ActiveDealsSummary } from "@/components/deals/ActiveDealsSummary";
 import { IncompleteBadge } from "@/components/supplies/IncompleteBadge";
 import { SupplyEditForm } from "@/components/supplies/SupplyEditForm";
 import { SupplyTimeline } from "@/components/supplies/SupplyTimeline";
 import { prisma } from "@/lib/db";
 import { requireTradingContext } from "@/lib/auth/require";
+import {
+  customerDisplayLabel,
+  supplyDisplayLabel,
+} from "@/lib/trading/dealLabels";
 import { canEditRecords } from "@/lib/trading/permissions";
 import { SUPPLY_STATUS_LABELS } from "@/lib/trading/statusLabels";
 
@@ -44,6 +49,20 @@ export default async function SupplyDetailPage({
           kind: true,
           displayTitle: true,
           fileName: true,
+        },
+      },
+      deals: {
+        where: { status: "CONTINUE" },
+        orderBy: { updatedAt: "desc" },
+        include: {
+          participants: {
+            include: {
+              customerLead: {
+                select: { id: true, title: true, companyName: true },
+              },
+            },
+            orderBy: { createdAt: "asc" },
+          },
         },
       },
       _count: {
@@ -108,6 +127,23 @@ export default async function SupplyDetailPage({
                 }
               : undefined
           }
+        />
+      </section>
+
+      <section className="party-section">
+        <h2 className="party-section__title">进行中洽谈</h2>
+        <ActiveDealsSummary
+          canEdit={canEdit}
+          newHref={`/deals/new?supplyId=${offer.id}`}
+          deals={offer.deals.map((deal) => ({
+            id: deal.id,
+            status: deal.status,
+            supplyLabel: supplyDisplayLabel(offer),
+            customerLabels: deal.participants.map((p) =>
+              customerDisplayLabel(p.customerLead),
+            ),
+            updatedAt: deal.updatedAt,
+          }))}
         />
       </section>
 

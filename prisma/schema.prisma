@@ -37,6 +37,12 @@ enum CustomerStatus {
   ARCHIVED
 }
 
+/// 洽談狀態：繼續／終止
+enum DealStatus {
+  CONTINUE
+  TERMINATED
+}
+
 enum TimelineEventType {
   CREATED
   FIELD_CHANGE
@@ -116,6 +122,8 @@ model User {
   attachmentTextsCreated   AttachmentTextVersion[] @relation("AttachmentTextAuthor")
   attachmentTextsConfirmed AttachmentTextVersion[] @relation("AttachmentTextConfirmer")
   reminderTodos   ReminderTodo[]           @relation("ReminderCreator")
+  createdDeals    Deal[]                   @relation("DealCreator")
+  dealUpdateLogs  DealUpdateLog[]          @relation("DealLogActor")
 }
 
 model SpecCategory {
@@ -219,6 +227,7 @@ model CustomerLead {
   contractTexts   ContractTextVersion[]
   attachmentTexts AttachmentTextVersion[]
   reminderTodos   ReminderTodo[]
+  dealParticipants DealParticipant[]
 
   @@index([status, updatedAt])
   @@index([partyId])
@@ -293,6 +302,7 @@ model SupplyOffer {
   contractTexts   ContractTextVersion[]
   attachmentTexts AttachmentTextVersion[]
   reminderTodos   ReminderTodo[]
+  deals           Deal[]
 
   @@index([status, updatedAt])
   @@index([partyId])
@@ -506,6 +516,64 @@ model AttachmentTextVersion {
   @@index([customerLeadId, status])
   @@index([sourceAttachmentId, status])
   @@index([createdById])
+}
+
+/// 洽談（Deal）：一貨 × 一或多客
+model Deal {
+  id              String     @id @default(uuid())
+  supplyOfferId   String
+  status          DealStatus @default(CONTINUE)
+  createdByUserId String
+  lastTimelineAt  DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  supplyOffer  SupplyOffer       @relation(fields: [supplyOfferId], references: [id], onDelete: Cascade)
+  createdBy    User              @relation("DealCreator", fields: [createdByUserId], references: [id])
+  participants DealParticipant[]
+  updateLogs   DealUpdateLog[]
+
+  @@index([supplyOfferId, status])
+  @@index([status, updatedAt])
+  @@index([createdByUserId])
+  @@index([lastTimelineAt])
+}
+
+model DealParticipant {
+  id             String   @id @default(uuid())
+  dealId         String
+  customerLeadId String
+  createdAt      DateTime @default(now())
+
+  deal         Deal         @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  customerLead CustomerLead @relation(fields: [customerLeadId], references: [id], onDelete: Cascade)
+
+  @@unique([dealId, customerLeadId])
+  @@index([customerLeadId])
+  @@index([dealId])
+}
+
+/// Deal 時間軸（獨立於貨／客 TradingTimelineEntry）
+model DealUpdateLog {
+  id             String            @id @default(uuid())
+  dealId         String
+  eventType      TimelineEventType
+  title          String?
+  body           String?
+  /// 貨方預備中／買方預備中／跟进 等
+  titleTag       String?
+  diff           Json?
+  /// 寫 NOTE 時是否已同步到關聯貨／客時間軸
+  syncedToLinked Boolean           @default(false)
+  actorUserId    String
+  createdAt      DateTime          @default(now())
+
+  deal  Deal @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  actor User @relation("DealLogActor", fields: [actorUserId], references: [id])
+
+  @@index([dealId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([eventType, createdAt])
 }
 
 model MatchHit {

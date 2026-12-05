@@ -1,9 +1,7 @@
 import Link from "next/link";
 import type { TimelineEventType } from "@prisma/client";
 import { formatHongKongDateTime } from "@/lib/format/hongKongDateTime";
-
-/** Matches Deal sync marker used by 洽谈 (#16); inert until such rows exist. */
-const DEAL_RELATED_ENTITY_TYPE = "DEAL";
+import { DEAL_RELATED_ENTITY_TYPE } from "@/lib/trading/dealUpdateLog";
 
 export type TradingTimelineItem = {
   id: string;
