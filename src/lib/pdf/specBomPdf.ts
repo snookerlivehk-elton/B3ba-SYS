@@ -1,5 +1,3 @@
-import { accessSync, constants } from "fs";
-import path from "path";
 import type { PackageTag } from "@prisma/client";
 import type { SpecBomRow } from "@/lib/trading/specBom";
 import { packageTagLabel } from "@/lib/trading/packageTag";
@@ -8,10 +6,11 @@ import {
   formatSupplyFieldValue,
 } from "@/lib/trading/supplyFields";
 import {
-  collectionFontFace,
-  isCollectionFont,
-  resolveCjkFontPath,
-} from "./font";
+  BRAND_DEFAULT,
+  drawBrandChrome,
+  formatGeneratedAt,
+  registerCjkFont,
+} from "./chrome";
 
 /** Locked SPEC／BOM PDF supply (货源) master fields — labels match UI. */
 export type SpecBomPdfSupplyMaster = {
@@ -50,36 +49,6 @@ export type SpecBomPdfInput = {
 };
 
 const MARGIN = 40;
-const BRAND_DEFAULT = "VH systems";
-
-function logoCandidate(explicit?: string | null): string | null {
-  if (explicit) {
-    try {
-      accessSync(explicit, constants.R_OK);
-      return explicit;
-    } catch {
-      /* fall through */
-    }
-  }
-  const bundled = path.join(process.cwd(), "public", "vh-systems-logo.jpg");
-  try {
-    accessSync(bundled, constants.R_OK);
-    return bundled;
-  } catch {
-    return null;
-  }
-}
-
-function formatGeneratedAt(d: Date): string {
-  return d.toLocaleString("zh-CN", {
-    timeZone: "Asia/Shanghai",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
 
 function dash(value: string | null | undefined): string {
   const t = (value ?? "").trim();
@@ -174,8 +143,6 @@ export async function buildSpecBomPdf(input: SpecBomPdfInput): Promise<Buffer> {
   const { default: PDFDocument } = await import("pdfkit");
   const brand = input.brandName?.trim() || BRAND_DEFAULT;
   const generatedAt = input.generatedAt ?? new Date();
-  const fontPath = resolveCjkFontPath();
-  const logo = logoCandidate(input.logoPath);
 
   return new Promise((resolve, reject) => {
     const doc: PdfKitDocument = new PDFDocument({
@@ -194,19 +161,24 @@ export async function buildSpecBomPdf(input: SpecBomPdfInput): Promise<Buffer> {
     doc.on("error", reject);
 
     try {
-      if (isCollectionFont(fontPath)) {
-        doc.registerFont("CJK", fontPath, collectionFontFace(fontPath));
-      } else {
-        doc.registerFont("CJK", fontPath);
-      }
-      doc.font("CJK");
+      registerCjkFont(doc);
     } catch (e) {
       reject(e);
       return;
     }
 
     const pageWidth = doc.page.width - MARGIN * 2;
-    let y = MARGIN;
+    let y = drawBrandChrome(doc, MARGIN, {
+      brand,
+      margin: MARGIN,
+      logoPath: input.logoPath,
+      logoHeight: 36,
+      brandFontSize: 18,
+      brandTextXOffset: 48,
+      brandTextYOffset: 6,
+      headerRowHeight: 48,
+      afterRuleGap: 14,
+    });
 
     const ensureSpace = (need: number): void => {
       if (y + need > doc.page.height - MARGIN) {
@@ -214,31 +186,6 @@ export async function buildSpecBomPdf(input: SpecBomPdfInput): Promise<Buffer> {
         y = MARGIN;
       }
     };
-
-    // —— Header ——
-    if (logo) {
-      try {
-        doc.image(logo, MARGIN, y, { height: 36 });
-      } catch {
-        /* skip broken logo */
-      }
-    }
-    doc
-      .fontSize(18)
-      .fillColor("#0f172a")
-      .text(brand, MARGIN + (logo ? 48 : 0), y + 6, {
-        width: pageWidth - (logo ? 48 : 0),
-        align: logo ? "left" : "left",
-      });
-    y += 48;
-
-    doc
-      .moveTo(MARGIN, y)
-      .lineTo(MARGIN + pageWidth, y)
-      .strokeColor("#cbd5e1")
-      .lineWidth(1)
-      .stroke();
-    y += 14;
 
     doc
       .fontSize(14)
