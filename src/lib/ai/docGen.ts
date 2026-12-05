@@ -1,4 +1,8 @@
 import { getConfiguredTextModel } from "./modelConfig";
+import {
+  formatDocSkillFewShots,
+  type DocSkillSnippet,
+} from "@/lib/trading/docSkillExamples";
 
 export type DocGenResult = {
   text: string;
@@ -28,10 +32,13 @@ export async function generateDocumentDraft(args: {
   outlineHint?: string | null;
   /** Linked supply／customer field snapshot (P2). */
   linkedSnapshot?: string | null;
+  /** Top N finalized skill-library snippets for this template (P3). */
+  fewShotExamples?: DocSkillSnippet[] | null;
 }): Promise<DocGenResult> {
   const brief = (args.briefText ?? "").trim();
   const ocr = (args.ocrText ?? "").trim();
   const linked = (args.linkedSnapshot ?? "").trim();
+  const fewShotBlock = formatDocSkillFewShots(args.fewShotExamples ?? []);
   if (!brief && !ocr && !linked) {
     return {
       text: "",
@@ -49,6 +56,7 @@ export async function generateDocumentDraft(args: {
       ocrText: ocr,
       outlineHint: args.outlineHint,
       linkedSnapshot: linked,
+      fewShotBlock,
     });
     return {
       text: fallback,
@@ -56,7 +64,9 @@ export async function generateDocumentDraft(args: {
       skipped: true,
       skipReason: "no_openrouter",
       notes: [
-        "OpenRouter 未配置或文件生成关闭：已用说明／关联字段／OCR 生成离线骨架，请人工改稿",
+        fewShotBlock
+          ? `OpenRouter 未配置或文件生成关闭：已用说明／关联字段／OCR／${(args.fewShotExamples ?? []).length} 条定稿样例生成离线骨架，请人工改稿`
+          : "OpenRouter 未配置或文件生成关闭：已用说明／关联字段／OCR 生成离线骨架，请人工改稿",
       ],
     };
   }
@@ -70,6 +80,7 @@ export async function generateDocumentDraft(args: {
     "You are a bilingual (Chinese preferred, English when asked) business document writer for GPU / AI server trading (VH systems).",
     "Follow the template instructions exactly. Do not invent fake prices, party names, or legal clauses not implied by the brief or linked records.",
     "When Linked record fields are provided, use those facts (parties, package, locations, prices, payment, remarks) as authoritative; do not contradict them.",
+    "When finalized style examples are provided, match their tone and structure; do not copy their parties, prices, or other facts.",
     "Respond with JSON only: {\"text\":\"...\",\"notes\":[\"...\"]}",
     "Put the full document body in text (plain text, use blank lines between sections).",
     `Template: ${args.templateName}`,
@@ -84,6 +95,9 @@ export async function generateDocumentDraft(args: {
   }
   if (ocr) {
     userParts.push(`OCR / uploaded source text:\n${ocr}`);
+  }
+  if (fewShotBlock) {
+    userParts.push(fewShotBlock);
   }
   if (args.outlineHint?.trim()) {
     userParts.push(`Suggested outline:\n${args.outlineHint.trim()}`);
@@ -121,6 +135,7 @@ export async function generateDocumentDraft(args: {
         ocrText: ocr,
         outlineHint: args.outlineHint,
         linkedSnapshot: linked,
+        fewShotBlock,
       });
       return {
         text: fallback,
@@ -144,6 +159,7 @@ export async function generateDocumentDraft(args: {
           ocrText: ocr,
           outlineHint: args.outlineHint,
           linkedSnapshot: linked,
+          fewShotBlock,
         }),
         model,
         skipped: true,
@@ -151,7 +167,13 @@ export async function generateDocumentDraft(args: {
         notes: ["AI 返回空文；已回退离线骨架", ...parsed.notes],
       };
     }
-    return { text: parsed.text, model, skipped: false, notes: parsed.notes };
+    const notes = [...parsed.notes];
+    if (fewShotBlock) {
+      notes.push(
+        `已注入 ${(args.fewShotExamples ?? []).length} 条同范本定稿样例（few-shot）`,
+      );
+    }
+    return { text: parsed.text, model, skipped: false, notes };
   } catch (err) {
     return {
       text: buildOfflineDraft({
@@ -160,6 +182,7 @@ export async function generateDocumentDraft(args: {
         ocrText: ocr,
         outlineHint: args.outlineHint,
         linkedSnapshot: linked,
+        fewShotBlock,
       }),
       model,
       skipped: true,
@@ -298,6 +321,8 @@ export function buildOfflineDraft(args: {
   ocrText?: string;
   outlineHint?: string | null;
   linkedSnapshot?: string | null;
+  /** Pre-formatted few-shot block (optional). */
+  fewShotBlock?: string | null;
 }): string {
   const lines = [`【${args.templateName}】（离线骨架）`];
   let n = 0;
@@ -313,6 +338,9 @@ export function buildOfflineDraft(args: {
   }
   if (args.ocrText?.trim()) {
     pushSection("来源文字（OCR／上传）", args.ocrText.trim());
+  }
+  if (args.fewShotBlock?.trim()) {
+    pushSection("定稿样例（few-shot）", args.fewShotBlock.trim());
   }
   if (args.outlineHint?.trim()) {
     pushSection("建议结构", args.outlineHint.trim());

@@ -59,6 +59,30 @@ describe("docGen", () => {
     if (prev !== undefined) process.env.OPENROUTER_API_KEY = prev;
   });
 
+  it("generateDocumentDraft injects Top N few-shot skill snippets", async () => {
+    const prev = process.env.OPENROUTER_API_KEY;
+    delete process.env.OPENROUTER_API_KEY;
+    const result = await generateDocumentDraft({
+      systemPrompt: "Write a quote.",
+      templateName: "报价函",
+      briefText: "新需求：4卡期货",
+      fewShotExamples: [
+        {
+          id: "ex1",
+          title: "旧定稿A",
+          briefText: "8卡现货",
+          bodyText: "定稿正文样例甲",
+          createdAt: new Date("2026-12-05T00:00:00Z"),
+        },
+      ],
+    });
+    expect(result.skipped).toBe(true);
+    expect(result.text).toContain("定稿样例（few-shot）");
+    expect(result.text).toContain("定稿正文样例甲");
+    expect(result.notes.some((n) => n.includes("1 条定稿样例"))).toBe(true);
+    if (prev !== undefined) process.env.OPENROUTER_API_KEY = prev;
+  });
+
   it("generateDocumentDraft handles empty brief", async () => {
     const result = await generateDocumentDraft({
       systemPrompt: "x",
