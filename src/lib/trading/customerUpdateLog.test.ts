@@ -21,6 +21,7 @@ function leadStub(
     model: null,
     nicLabel: null,
     paymentMethods: [],
+    needsOfflineCollect: false,
     companyName: null,
     contactName: null,
     contactPhone: null,

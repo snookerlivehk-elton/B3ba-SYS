@@ -437,6 +437,7 @@ async function main() {
       nicLabel: "3T",
       paymentMethods: ["TT"],
       currency: "CNY",
+      needsOfflineCollect: false,
       templateNote: "实客 · 可验货",
       companyName: "星河科技",
       contactName: "陈总",
@@ -457,6 +458,7 @@ async function main() {
       nicLabel: "3T",
       paymentMethods: ["TT"],
       currency: "CNY",
+      needsOfflineCollect: false,
       templateNote: "实客 · 可验货",
       companyName: "星河科技",
       contactName: "陈总",
@@ -480,6 +482,7 @@ async function main() {
       nicLabel: null,
       paymentMethods: [],
       currency: "CNY",
+      needsOfflineCollect: false,
       templateNote: null,
       isIncomplete: true,
       missingFields: [
@@ -498,6 +501,7 @@ async function main() {
       title: "期货 · 国内",
       tradeLocations: ["国内"],
       currency: "CNY",
+      needsOfflineCollect: false,
       isIncomplete: true,
       missingFields: [
         "brandOrModel",

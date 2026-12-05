@@ -1,7 +1,10 @@
 import type { CustomerLead, CustomerStatus, PackageTag } from "@prisma/client";
 import { CUSTOMER_STATUS_LABELS } from "./statusLabels";
 import { normalizeOptionalText } from "./partyFields";
-import { parseOptionalFloat } from "./supplyFields";
+import {
+  parseOfflineCollect,
+  parseOptionalFloat,
+} from "./supplyFields";
 import { formatFieldDiffTitle } from "./logDiffFormat";
 import { packageTagLabel, parsePackageTag } from "./packageTag";
 import { parseMultiSelectForm } from "./fieldLexicon";
@@ -19,6 +22,7 @@ export const CUSTOMER_EDITABLE_FIELDS = [
   "nicLabel",
   "paymentMethods",
   "currency",
+  "needsOfflineCollect",
   "templateNote",
 ] as const;
 
@@ -35,6 +39,7 @@ export type CustomerEditableValues = {
   nicLabel: string | null;
   paymentMethods: string[];
   currency: string;
+  needsOfflineCollect: boolean;
   templateNote: string | null;
 };
 
@@ -49,6 +54,7 @@ export const CUSTOMER_FIELD_LABELS: Record<CustomerEditableField, string> = {
   nicLabel: "内存",
   paymentMethods: "付款方式",
   currency: "币种",
+  needsOfflineCollect: "需要代收",
   templateNote: "模版备注",
 };
 
@@ -71,6 +77,10 @@ export function formatCustomerFieldValue(
 ): string {
   if (field === "tradeLocations" || field === "paymentMethods") {
     return formatList(value as string[] | null | undefined);
+  }
+  if (field === "needsOfflineCollect") {
+    if (value == null) return "（空）";
+    return value ? "是" : "否";
   }
   if (field === "packageTag") {
     return packageTagLabel(value as PackageTag | null) || "（空）";
@@ -105,6 +115,10 @@ function serializeComparable(
       .filter(Boolean)
       .sort();
     return list.length ? list.join("\u0001") : null;
+  }
+  if (field === "needsOfflineCollect") {
+    if (value == null) return null;
+    return value ? "1" : "0";
   }
   if (value == null || value === "") return null;
   return String(value);
@@ -154,6 +168,7 @@ export function customerValuesFromForm(input: {
   nicLabel?: string | null;
   paymentMethods?: string[] | null;
   currency?: string | null;
+  needsOfflineCollect?: unknown;
   templateNote?: string | null;
 }): CustomerEditableValues {
   return {
@@ -169,6 +184,7 @@ export function customerValuesFromForm(input: {
       (input.paymentMethods ?? []).map((v) => v.trim()).filter(Boolean),
     ),
     currency: normalizeOptionalText(input.currency) ?? "CNY",
+    needsOfflineCollect: parseOfflineCollect(input.needsOfflineCollect),
     templateNote: normalizeOptionalText(input.templateNote),
   };
 }
@@ -188,6 +204,7 @@ export function customerValuesFromFormData(
     nicLabel: String(formData.get("nicLabel") || ""),
     paymentMethods: parseMultiSelectForm(formData, "paymentMethods"),
     currency: String(formData.get("currency") || ""),
+    needsOfflineCollect: formData.get("needsOfflineCollect"),
     templateNote: String(formData.get("templateNote") || ""),
   });
 }

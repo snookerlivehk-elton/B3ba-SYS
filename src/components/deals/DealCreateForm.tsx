@@ -20,7 +20,7 @@ export function DealCreateForm({
   fixedCustomer,
   fromCustomerId,
 }: {
-  mode: "from-supply" | "from-customer";
+  mode: "from-supply" | "from-customer" | "pair";
   fixedSupply?: DealSearchOption | null;
   fixedCustomer?: DealSearchOption | null;
   /** When creating from a customer page, multi-create returns to that hub. */
@@ -41,6 +41,31 @@ export function DealCreateForm({
     <form action={formAction} className="deal-create-form">
       {fromCustomerId ? (
         <input type="hidden" name="fromCustomerId" value={fromCustomerId} />
+      ) : null}
+
+      {mode === "pair" && fixedSupply && fixedCustomer ? (
+        <>
+          <input type="hidden" name="supplyOfferIds" value={fixedSupply.id} />
+          <input
+            type="hidden"
+            name="customerLeadIds"
+            value={fixedCustomer.id}
+          />
+          <p className="deal-create-fixed">
+            货源已选定：{fixedSupply.label}
+            {fixedSupply.meta ? ` · ${fixedSupply.meta}` : ""}
+          </p>
+          <p className="deal-create-fixed">
+            客源已选定：{fixedCustomer.label}
+            {fixedCustomer.meta ? ` · ${fixedCustomer.meta}` : ""}
+          </p>
+          <p
+            className="muted"
+            style={{ fontSize: "0.85rem", marginBottom: "0.75rem" }}
+          >
+            来自推荐匹配。新建状态为「继续」；建立后进入该洽谈详情。
+          </p>
+        </>
       ) : null}
 
       {mode === "from-supply" && fixedSupply ? (

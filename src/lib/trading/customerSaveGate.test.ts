@@ -47,10 +47,27 @@ describe("evaluateCustomerSaveGate (field overhaul)", () => {
       nicLabel: "4T",
       paymentMethods: ["TT"],
       currency: "CNY",
+      needsOfflineCollect: false,
       templateNote: "实客",
     });
     expect(result.canSave).toBe(true);
     expect(result.isIncomplete).toBe(false);
     expect(result.missingFields).toEqual([]);
+  });
+
+  it("soft-flags needsOfflineCollect when null", () => {
+    const result = evaluateCustomerSaveGate({
+      packageTag: "SPOT",
+      tradeLocations: ["香港"],
+      brand: "NVIDIA",
+      model: "H100",
+      nicLabel: "4T",
+      paymentMethods: ["TT"],
+      currency: "CNY",
+      needsOfflineCollect: null,
+      templateNote: "实客",
+    });
+    expect(result.canSave).toBe(true);
+    expect(result.missingFields).toContain("needsOfflineCollect");
   });
 });

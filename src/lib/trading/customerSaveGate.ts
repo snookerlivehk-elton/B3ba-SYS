@@ -17,6 +17,7 @@ export type CustomerSaveGateInput = {
   nicLabel?: string | null;
   paymentMethods?: string[] | null;
   currency?: string | null;
+  needsOfflineCollect?: boolean | null;
   templateNote?: string | null;
   /** Auto title always filled on save; kept for completeness checks only */
   title?: string | null;
@@ -63,6 +64,9 @@ export function evaluateCustomerSaveGate(
   if (!hasText(input.nicLabel)) missingFields.push("nicLabel");
   if (!hasItems(input.paymentMethods)) missingFields.push("paymentMethods");
   if (!hasText(input.currency)) missingFields.push("currency");
+  if (input.needsOfflineCollect == null) {
+    missingFields.push("needsOfflineCollect");
+  }
   if (!hasText(input.templateNote)) missingFields.push("templateNote");
 
   return {

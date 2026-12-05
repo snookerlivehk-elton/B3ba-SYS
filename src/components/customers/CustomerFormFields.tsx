@@ -26,6 +26,7 @@ export type CustomerFormDefaults = {
   nicLabel?: string | null;
   paymentMethods?: string[];
   currency?: string | null;
+  needsOfflineCollect?: boolean | null;
   templateNote?: string | null;
 };
 
@@ -161,6 +162,32 @@ export function CustomerFormFields({
           ))}
         </select>
       </label>
+
+      <fieldset className="supply-fieldset">
+        <legend className="supply-fieldset__legend">需要代收</legend>
+        <div className="chip-check-grid">
+          <label className="chip-check">
+            <input
+              type="radio"
+              name="needsOfflineCollect"
+              value="Y"
+              defaultChecked={defaults?.needsOfflineCollect === true}
+              disabled={readOnly}
+            />
+            <span>是</span>
+          </label>
+          <label className="chip-check">
+            <input
+              type="radio"
+              name="needsOfflineCollect"
+              value="N"
+              defaultChecked={defaults?.needsOfflineCollect !== true}
+              disabled={readOnly}
+            />
+            <span>否</span>
+          </label>
+        </div>
+      </fieldset>
 
       <label className="field">
         <span className="field__label">模版备注</span>

@@ -4,6 +4,7 @@ import { ShellPage } from "@/components/ShellPage";
 import { AttachmentSummary } from "@/components/AttachmentSummary";
 import { TimelinePreviewHeader } from "@/components/TimelinePreview";
 import { ActiveDealsSummary } from "@/components/deals/ActiveDealsSummary";
+import { RecommendedMatches } from "@/components/matches/RecommendedMatches";
 import { IncompleteBadge } from "@/components/supplies/IncompleteBadge";
 import { SupplyEditForm } from "@/components/supplies/SupplyEditForm";
 import { SupplyTimeline } from "@/components/supplies/SupplyTimeline";
@@ -13,6 +14,7 @@ import {
   customerDisplayLabel,
   supplyDisplayLabel,
 } from "@/lib/trading/dealLabels";
+import { recommendCustomersForSupply } from "@/lib/trading/matchRecommendations";
 import { canEditRecords } from "@/lib/trading/permissions";
 import { loadFieldLexicon } from "@/lib/trading/loadFieldLexicon";
 import { SUPPLY_STATUS_LABELS } from "@/lib/trading/statusLabels";
@@ -76,7 +78,7 @@ export default async function SupplyDetailPage({
 
   if (!offer) notFound();
 
-  const [parties, lexicon, currencyRows] = await Promise.all([
+  const [parties, lexicon, currencyRows, matchRecs] = await Promise.all([
     prisma.party.findMany({
       orderBy: [{ name: "asc" }],
       select: {
@@ -93,6 +95,7 @@ export default async function SupplyDetailPage({
       orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
       select: { code: true },
     }),
+    recommendCustomersForSupply({ supply: offer }),
   ]);
 
   const currencies =
@@ -151,6 +154,15 @@ export default async function SupplyDetailPage({
             ),
             updatedAt: deal.updatedAt,
           }))}
+        />
+      </section>
+
+      <section className="party-section">
+        <h2 className="party-section__title">推荐匹配</h2>
+        <RecommendedMatches
+          items={matchRecs}
+          canEdit={canEdit}
+          counterpartNoun="客源"
         />
       </section>
 
