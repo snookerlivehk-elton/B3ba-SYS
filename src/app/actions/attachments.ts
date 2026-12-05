@@ -24,7 +24,7 @@ import {
   ATTACHMENT_KIND_LABELS,
   CONTRACT_TEXT_ROLE_LABELS,
   MAX_ATTACHMENT_BYTES,
-  isAllowedAttachmentMime,
+  resolveAllowedAttachmentMime,
   parseAttachmentKind,
   parseContractTextRole,
   parseSubjectType,
@@ -128,8 +128,11 @@ export async function uploadAttachmentAction(
   if (!(file instanceof File) || file.size === 0) return formError("请选择档案");
   if (file.size > MAX_ATTACHMENT_BYTES) return formError("档案过大（上限 10MB）");
 
-  const mimeType = file.type || null;
-  if (!isAllowedAttachmentMime(mimeType)) {
+  const mimeType = resolveAllowedAttachmentMime({
+    mime: file.type || null,
+    fileName: file.name || null,
+  });
+  if (!mimeType) {
     return formError("不支持的档案类型（请上传 PDF／图片／文件）");
   }
 
