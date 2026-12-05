@@ -228,6 +228,8 @@ model CustomerLead {
   model           String?
   nicLabel        String?
   paymentMethods  String[]       @default([])
+  /// 是否需要代收（匹配货源 offlineCollect）
+  needsOfflineCollect Boolean    @default(false)
   /// Legacy CRM fields (kept for history; primary form no longer edits)
   companyName     String?
   contactName     String?

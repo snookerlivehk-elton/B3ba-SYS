@@ -804,6 +804,48 @@ textarea.field__control {
   text-decoration: none;
 }
 
+.match-recommend__item {
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.match-recommend__row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.65rem 0.75rem;
+  min-height: 3rem;
+}
+
+.match-recommend__link {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.match-recommend__title {
+  font-weight: 600;
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.match-recommend__meta {
+  font-size: 0.82rem;
+  color: #5a6475;
+}
+
+.match-recommend__deal {
+  flex-shrink: 0;
+  padding: 0.45rem 0.7rem;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
 .deal-summary__item {
   border: 1px solid #e5e7eb;
   border-radius: 10px;

@@ -28,8 +28,69 @@ export default async function NewDealPage({
     notFound();
   }
 
+  /** Quick pair create from 推荐匹配 — both sides fixed. */
   if (supplyId && customerId) {
-    notFound();
+    const [supply, lead] = await Promise.all([
+      prisma.supplyOffer.findUnique({
+        where: { id: supplyId },
+        select: {
+          id: true,
+          title: true,
+          brand: true,
+          model: true,
+          listingCode: true,
+          party: { select: { name: true } },
+        },
+      }),
+      prisma.customerLead.findUnique({
+        where: { id: customerId },
+        select: {
+          id: true,
+          title: true,
+          companyName: true,
+          contactName: true,
+          party: { select: { name: true } },
+        },
+      }),
+    ]);
+    if (!supply || !lead) notFound();
+
+    const supplyLabel = supplyDisplayLabel(supply);
+    const customerLabel = customerDisplayLabel(lead);
+    const supplyMeta = [
+      supply.party.name,
+      supply.listingCode?.trim() || null,
+    ].filter(Boolean);
+    const customerMeta = [
+      lead.party.name,
+      lead.contactName?.trim() || null,
+    ].filter(Boolean);
+
+    return (
+      <ShellPage
+        title="新建洽谈"
+        description={`货「${supplyLabel}」× 客「${customerLabel}」`}
+      >
+        <Link href={`/supplies/${supply.id}`} className="party-back">
+          ← 返回货源
+        </Link>
+        <DealCreateForm
+          mode="pair"
+          fixedSupply={{
+            id: supply.id,
+            label: supplyLabel,
+            meta: supplyMeta.length > 0 ? supplyMeta.join(" · ") : undefined,
+          }}
+          fixedCustomer={{
+            id: lead.id,
+            label: customerLabel,
+            meta:
+              customerMeta.length > 0 ? customerMeta.join(" · ") : undefined,
+          }}
+          fromCustomerId={lead.id}
+        />
+      </ShellPage>
+    );
   }
 
   if (supplyId) {

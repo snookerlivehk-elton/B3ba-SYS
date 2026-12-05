@@ -45,6 +45,7 @@ export function CustomerEditForm({
     | "nicLabel"
     | "paymentMethods"
     | "currency"
+    | "needsOfflineCollect"
     | "templateNote"
   >;
   parties: PartyOption[];
@@ -105,6 +106,10 @@ export function CustomerEditForm({
             value={lead.paymentMethods?.join("、") || null}
           />
           <DetailViewRow label="币种" value={lead.currency} />
+          <DetailViewRow
+            label="需要代收"
+            value={lead.needsOfflineCollect ? "是" : "否"}
+          />
           <DetailViewRow label="模版备注" value={lead.templateNote} />
         </DetailViewList>
         {state.ok && !state.error ? (
@@ -145,6 +150,7 @@ export function CustomerEditForm({
           nicLabel: lead.nicLabel,
           paymentMethods: lead.paymentMethods,
           currency: lead.currency,
+          needsOfflineCollect: lead.needsOfflineCollect,
           templateNote: lead.templateNote,
         }}
       />

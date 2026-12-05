@@ -115,12 +115,20 @@ function applySuggestion(suggestion: IntakeFillSuggestion) {
 
   if (suggestion.offlineCollect != null) {
     const val = suggestion.offlineCollect ? "Y" : "N";
-    const radio = form.querySelector<HTMLInputElement>(
+    const supplyRadio = form.querySelector<HTMLInputElement>(
       `input[name="offlineCollect"][value="${val}"]`,
     );
-    if (radio) {
-      radio.checked = true;
-      radio.dispatchEvent(new Event("change", { bubbles: true }));
+    if (supplyRadio) {
+      supplyRadio.checked = true;
+      supplyRadio.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    // Customer form uses needsOfflineCollect; reuse offlineCollect AI signal
+    const customerRadio = form.querySelector<HTMLInputElement>(
+      `input[name="needsOfflineCollect"][value="${val}"]`,
+    );
+    if (customerRadio) {
+      customerRadio.checked = true;
+      customerRadio.dispatchEvent(new Event("change", { bubbles: true }));
     }
   }
 

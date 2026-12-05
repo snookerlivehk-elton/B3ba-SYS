@@ -86,6 +86,7 @@ export async function createCustomerAction(
     nicLabel: values.nicLabel,
     paymentMethods: values.paymentMethods,
     currency: values.currency,
+    needsOfflineCollect: values.needsOfflineCollect,
     templateNote: values.templateNote,
     title: values.title,
   });
@@ -113,6 +114,7 @@ export async function createCustomerAction(
         nicLabel: values.nicLabel,
         paymentMethods: values.paymentMethods,
         currency: values.currency || "CNY",
+        needsOfflineCollect: values.needsOfflineCollect,
         templateNote: values.templateNote,
         isIncomplete: gate.isIncomplete,
         missingFields: gate.missingFields,
@@ -186,6 +188,7 @@ export async function updateCustomerAction(
     nicLabel: values.nicLabel,
     paymentMethods: values.paymentMethods,
     currency: values.currency,
+    needsOfflineCollect: values.needsOfflineCollect,
     templateNote: values.templateNote,
     title: values.title,
   });
@@ -236,6 +239,7 @@ export async function updateCustomerAction(
         nicLabel: values.nicLabel,
         paymentMethods: values.paymentMethods,
         currency: values.currency || "CNY",
+        needsOfflineCollect: values.needsOfflineCollect,
         templateNote: values.templateNote,
         isIncomplete: gate.isIncomplete,
         missingFields: gate.missingFields,
