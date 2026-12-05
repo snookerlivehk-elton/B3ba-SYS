@@ -7,17 +7,27 @@ import { PartyTimeline } from "@/components/parties/PartyTimeline";
 import { prisma } from "@/lib/db";
 import { requireTradingContext } from "@/lib/auth/require";
 import { canEditRecords } from "@/lib/trading/permissions";
+import {
+  parsePartyReturnContext,
+  partyBackLink,
+  partyTimelineHref,
+} from "@/lib/trading/partyReturnNav";
 import { PARTY_ROLE_LABELS } from "@/lib/trading/statusLabels";
 
 const TIMELINE_PREVIEW = 5;
 
 export default async function PartyDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ from?: string; fromId?: string }>;
 }) {
   const ctx = await requireTradingContext();
   const { id } = await params;
+  const sp = await searchParams;
+  const returnCtx = parsePartyReturnContext(sp);
+  const back = partyBackLink(returnCtx);
   const canEdit = canEditRecords(ctx);
 
   const party = await prisma.party.findUnique({
@@ -50,8 +60,8 @@ export default async function PartyDetailPage({
       title={party.name}
       description={`${PARTY_ROLE_LABELS[party.role]} · 建立者 ${creator}`}
     >
-      <Link href="/parties" className="party-back">
-        ← 返回名单
+      <Link href={back.href} className="party-back">
+        {back.label}
       </Link>
 
       <section className="party-section">
@@ -66,7 +76,7 @@ export default async function PartyDetailPage({
       <section className="party-section">
         <h2 className="party-section__title">更新日志</h2>
         <TimelinePreviewHeader
-          href={`/parties/${party.id}/timeline`}
+          href={partyTimelineHref(party.id, { returnCtx })}
           totalCount={timelineTotal}
           previewCount={TIMELINE_PREVIEW}
         />

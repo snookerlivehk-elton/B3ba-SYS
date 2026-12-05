@@ -6,6 +6,11 @@ import { PartyTimeline } from "@/components/parties/PartyTimeline";
 import { prisma } from "@/lib/db";
 import { requireTradingContext } from "@/lib/auth/require";
 import { canEditRecords } from "@/lib/trading/permissions";
+import {
+  parsePartyReturnContext,
+  partyDetailHref,
+  partyTimelineHref,
+} from "@/lib/trading/partyReturnNav";
 
 const PAGE_SIZE = 30;
 
@@ -14,11 +19,12 @@ export default async function PartyTimelinePage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<{ page?: string; from?: string; fromId?: string }>;
 }) {
   const ctx = await requireTradingContext();
   const { id } = await params;
   const sp = await searchParams;
+  const returnCtx = parsePartyReturnContext(sp);
   const canEdit = canEditRecords(ctx);
 
   const pageRaw = Number(sp.page || "1");
@@ -56,7 +62,10 @@ export default async function PartyTimelinePage({
       title="更新日志"
       description={`${party.name} · 共 ${total} 条`}
     >
-      <Link href={`/parties/${party.id}`} className="party-back">
+      <Link
+        href={partyDetailHref(party.id, returnCtx)}
+        className="party-back"
+      >
         ← 返回详情
       </Link>
 
@@ -72,7 +81,10 @@ export default async function PartyTimelinePage({
           <nav className="timeline-pager" aria-label="日志分页">
             {page > 1 ? (
               <Link
-                href={`/parties/${party.id}/timeline?page=${page - 1}`}
+                href={partyTimelineHref(party.id, {
+                  page: page - 1,
+                  returnCtx,
+                })}
                 className="btn-secondary btn-secondary--compact"
               >
                 上一页
@@ -85,7 +97,10 @@ export default async function PartyTimelinePage({
             </span>
             {page < totalPages ? (
               <Link
-                href={`/parties/${party.id}/timeline?page=${page + 1}`}
+                href={partyTimelineHref(party.id, {
+                  page: page + 1,
+                  returnCtx,
+                })}
                 className="btn-secondary btn-secondary--compact"
               >
                 下一页

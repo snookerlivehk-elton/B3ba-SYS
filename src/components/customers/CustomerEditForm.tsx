@@ -12,6 +12,7 @@ import {
   DetailViewRow,
 } from "@/components/DetailView";
 import type { PartyOption } from "@/components/supplies/PartyKeywordSelect";
+import { partyDetailHref } from "@/lib/trading/partyReturnNav";
 import { CUSTOMER_STATUS_LABELS } from "@/lib/trading/statusLabels";
 import { CustomerFormFields } from "./CustomerFormFields";
 
@@ -73,7 +74,10 @@ export function CustomerEditForm({
               <DetailPartyValue
                 name={party.name}
                 role={party.role}
-                href={`/parties/${party.id}`}
+                href={partyDetailHref(party.id, {
+                  from: "customer",
+                  fromId: lead.id,
+                })}
               />
             }
           />

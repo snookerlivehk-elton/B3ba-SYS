@@ -11,6 +11,7 @@ import {
   DetailViewList,
   DetailViewRow,
 } from "@/components/DetailView";
+import { partyDetailHref } from "@/lib/trading/partyReturnNav";
 import { SUPPLY_STATUS_LABELS } from "@/lib/trading/statusLabels";
 import { SupplyFormFields } from "./SupplyFormFields";
 import type { PartyOption } from "./PartyKeywordSelect";
@@ -80,7 +81,10 @@ export function SupplyEditForm({
               <DetailPartyValue
                 name={party.name}
                 role={party.role}
-                href={`/parties/${party.id}`}
+                href={partyDetailHref(party.id, {
+                  from: "supply",
+                  fromId: offer.id,
+                })}
               />
             }
           />
