@@ -19,6 +19,8 @@ export type SpecBomPdfSupplyMaster = {
   tradeLocations?: string[] | null;
   brand?: string | null;
   model?: string | null;
+  /** 內存 (legacy NIC / nicLabel) */
+  nicLabel?: string | null;
   quantityAvailable?: number | null;
   moq?: number | null;
   paymentMethods?: string[] | null;
@@ -112,6 +114,10 @@ export function buildSupplyMasterLines(
     {
       label: "型号",
       value: dash(formatSupplyFieldValue("model", supply.model ?? null)),
+    },
+    {
+      label: "內存",
+      value: dash(formatSupplyFieldValue("nicLabel", supply.nicLabel ?? null)),
     },
     {
       label: "可售数量",
