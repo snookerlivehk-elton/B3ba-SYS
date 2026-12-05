@@ -1075,6 +1075,34 @@ textarea.field__control {
   border-top: 1px solid #e5e7eb;
 }
 
+.search-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin-bottom: 0.85rem;
+}
+
+.search-form .btn-primary {
+  margin-top: 0.15rem;
+}
+
+.search-hint,
+.search-meta {
+  margin-top: 0.25rem;
+  margin-bottom: 0.85rem;
+}
+
+.search-result__type {
+  align-self: flex-start;
+}
+
+.search-result__snippet {
+  margin-top: 0.4rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.45;
+}
+
 .todo-filters {
   display: flex;
   gap: 0.4rem;
