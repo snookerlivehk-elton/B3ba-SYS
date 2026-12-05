@@ -21,10 +21,15 @@ export default async function SettingsHubPage() {
       <nav className="settings-hub" aria-label="设定分类">
         <ul className="settings-hub__list">
           {categories.map((cat) => (
-            <li key={cat.id}>
+            <li key={cat.id} className="settings-hub__item">
               <Link href={cat.href} className="settings-hub__btn">
-                <span className="settings-hub__btn-title">{cat.title}</span>
-                <span className="settings-hub__btn-desc">{cat.description}</span>
+                <span className="settings-hub__btn-text">
+                  <span className="settings-hub__btn-title">{cat.title}</span>
+                  <span className="settings-hub__btn-desc">{cat.description}</span>
+                </span>
+                <span className="settings-hub__btn-chevron" aria-hidden="true">
+                  ›
+                </span>
               </Link>
             </li>
           ))}
