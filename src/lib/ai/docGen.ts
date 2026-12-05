@@ -26,16 +26,19 @@ export async function generateDocumentDraft(args: {
   briefText: string;
   ocrText?: string | null;
   outlineHint?: string | null;
+  /** Linked supply／customer field snapshot (P2). */
+  linkedSnapshot?: string | null;
 }): Promise<DocGenResult> {
   const brief = (args.briefText ?? "").trim();
   const ocr = (args.ocrText ?? "").trim();
-  if (!brief && !ocr) {
+  const linked = (args.linkedSnapshot ?? "").trim();
+  if (!brief && !ocr && !linked) {
     return {
       text: "",
       model: null,
       skipped: true,
       skipReason: "empty",
-      notes: ["请填写说明或上传可识别的图片／PDF"],
+      notes: ["请填写说明、选择货源／客源，或上传可识别的图片／PDF"],
     };
   }
 
@@ -45,6 +48,7 @@ export async function generateDocumentDraft(args: {
       briefText: brief,
       ocrText: ocr,
       outlineHint: args.outlineHint,
+      linkedSnapshot: linked,
     });
     return {
       text: fallback,
@@ -52,7 +56,7 @@ export async function generateDocumentDraft(args: {
       skipped: true,
       skipReason: "no_openrouter",
       notes: [
-        "OpenRouter 未配置或文件生成关闭：已用说明／OCR 生成离线骨架，请人工改稿",
+        "OpenRouter 未配置或文件生成关闭：已用说明／关联字段／OCR 生成离线骨架，请人工改稿",
       ],
     };
   }
@@ -64,7 +68,8 @@ export async function generateDocumentDraft(args: {
 
   const system = [
     "You are a bilingual (Chinese preferred, English when asked) business document writer for GPU / AI server trading (VH systems).",
-    "Follow the template instructions exactly. Do not invent fake prices, party names, or legal clauses not implied by the brief.",
+    "Follow the template instructions exactly. Do not invent fake prices, party names, or legal clauses not implied by the brief or linked records.",
+    "When Linked record fields are provided, use those facts (parties, package, locations, prices, payment, remarks) as authoritative; do not contradict them.",
     "Respond with JSON only: {\"text\":\"...\",\"notes\":[\"...\"]}",
     "Put the full document body in text (plain text, use blank lines between sections).",
     `Template: ${args.templateName}`,
@@ -74,6 +79,9 @@ export async function generateDocumentDraft(args: {
   const userParts = [
     `Brief / requirements:\n${brief || "（无）"}`,
   ];
+  if (linked) {
+    userParts.push(`Linked record fields (authoritative):\n${linked}`);
+  }
   if (ocr) {
     userParts.push(`OCR / uploaded source text:\n${ocr}`);
   }
@@ -112,6 +120,7 @@ export async function generateDocumentDraft(args: {
         briefText: brief,
         ocrText: ocr,
         outlineHint: args.outlineHint,
+        linkedSnapshot: linked,
       });
       return {
         text: fallback,
@@ -134,6 +143,7 @@ export async function generateDocumentDraft(args: {
           briefText: brief,
           ocrText: ocr,
           outlineHint: args.outlineHint,
+          linkedSnapshot: linked,
         }),
         model,
         skipped: true,
@@ -149,6 +159,7 @@ export async function generateDocumentDraft(args: {
         briefText: brief,
         ocrText: ocr,
         outlineHint: args.outlineHint,
+        linkedSnapshot: linked,
       }),
       model,
       skipped: true,
@@ -279,23 +290,32 @@ export async function reviseDocumentDraft(args: {
   }
 }
 
+const SECTION_MARKERS = ["一", "二", "三", "四", "五", "六"] as const;
+
 export function buildOfflineDraft(args: {
   templateName: string;
   briefText: string;
   ocrText?: string;
   outlineHint?: string | null;
+  linkedSnapshot?: string | null;
 }): string {
-  const lines = [
-    `【${args.templateName}】（离线骨架）`,
-    "",
-    "一、需求说明",
-    args.briefText.trim() || "（待补充）",
-  ];
+  const lines = [`【${args.templateName}】（离线骨架）`];
+  let n = 0;
+  const pushSection = (title: string, body: string) => {
+    const marker = SECTION_MARKERS[n] ?? String(n + 1);
+    n += 1;
+    lines.push("", `${marker}、${title}`, body);
+  };
+
+  pushSection("需求说明", args.briefText.trim() || "（待补充）");
+  if (args.linkedSnapshot?.trim()) {
+    pushSection("关联货源／客源字段", args.linkedSnapshot.trim());
+  }
   if (args.ocrText?.trim()) {
-    lines.push("", "二、来源文字（OCR／上传）", args.ocrText.trim());
+    pushSection("来源文字（OCR／上传）", args.ocrText.trim());
   }
   if (args.outlineHint?.trim()) {
-    lines.push("", "三、建议结构", args.outlineHint.trim());
+    pushSection("建议结构", args.outlineHint.trim());
   }
   lines.push("", "——", "请据以上内容人工完善正文。");
   return lines.join("\n");
