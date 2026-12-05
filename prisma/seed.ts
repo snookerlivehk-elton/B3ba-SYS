@@ -103,11 +103,18 @@ async function main() {
 
   const tradeTerms = [
     { code: "LC", labelZh: "信用证", labelEn: "Letter of Credit", sortOrder: 0 },
-    { code: "TT", labelZh: "电汇", labelEn: "Telegraphic Transfer", sortOrder: 1 },
-    { code: "CASH", labelZh: "现金", labelEn: "Cash", sortOrder: 2 },
-    { code: "PREPAID", labelZh: "预付", labelEn: "Prepaid", sortOrder: 3 },
-    { code: "OA", labelZh: "记账/账期", labelEn: "Open Account", sortOrder: 4 },
-    { code: "MIXED", labelZh: "混合（需备注）", labelEn: "Mixed", sortOrder: 5 },
+    {
+      code: "SBLC",
+      labelZh: "备用信用证",
+      labelEn: "Standby Letter of Credit",
+      sortOrder: 1,
+    },
+    { code: "TT", labelZh: "电汇", labelEn: "Telegraphic Transfer", sortOrder: 2 },
+    { code: "COD", labelZh: "货到付款", labelEn: "Cash on Delivery", sortOrder: 3 },
+    { code: "预付", labelZh: "预付", labelEn: "Prepaid", sortOrder: 4 },
+    { code: "共管", labelZh: "共管", labelEn: "Escrow / Joint Control", sortOrder: 5 },
+    { code: "本票", labelZh: "本票", labelEn: "Promissory Note", sortOrder: 6 },
+    { code: "USDT", labelZh: "USDT", labelEn: "Tether USD", sortOrder: 7 },
   ];
 
   for (const t of tradeTerms) {
@@ -117,6 +124,12 @@ async function main() {
       create: { ...t, isActive: true },
     });
   }
+
+  // Deactivate legacy stub terms (WeChat/Alipay-era / old cash-OA set)
+  await prisma.tradeTermDict.updateMany({
+    where: { code: { in: ["CASH", "PREPAID", "OA", "MIXED"] } },
+    data: { isActive: false },
+  });
 
   const partySupplier = await prisma.party.upsert({
     where: { id: "00000000-0000-4000-8000-000000000001" },
@@ -215,13 +228,13 @@ async function main() {
       createdByUserId: userA.id,
       status: SupplyStatus.HOT,
       packageTag: "SPOT",
-      title: "现货 · NVIDIA H100-80G T3 · 深圳/香港 · 180000 CNY",
+      title: "现货 · NVIDIA H100-80G T3 · 国内/香港 · 180000 CNY",
       brand: "NVIDIA",
       model: "H100-80G",
       nicLabel: "T3",
       quantityAvailable: 8,
       moq: 1,
-      tradeLocations: ["深圳", "香港"],
+      tradeLocations: ["国内", "香港"],
       paymentMethods: ["TT", "LC"],
       currency: "CNY",
       cost: 160000,
@@ -237,13 +250,13 @@ async function main() {
       createdByUserId: userA.id,
       status: SupplyStatus.HOT,
       packageTag: "SPOT",
-      title: "现货 · NVIDIA H100-80G T3 · 深圳/香港 · 180000 CNY",
+      title: "现货 · NVIDIA H100-80G T3 · 国内/香港 · 180000 CNY",
       brand: "NVIDIA",
       model: "H100-80G",
       nicLabel: "T3",
       quantityAvailable: 8,
       moq: 1,
-      tradeLocations: ["深圳", "香港"],
+      tradeLocations: ["国内", "香港"],
       paymentMethods: ["TT", "LC"],
       currency: "CNY",
       cost: 160000,
@@ -273,13 +286,13 @@ async function main() {
       createdByUserId: userB.id,
       status: SupplyStatus.CURRENT,
       packageTag: "SPOT",
-      title: "现货 · A100-40G · 上海",
+      title: "现货 · A100-40G · 国内",
       brand: null,
       model: "A100-40G",
       nicLabel: null,
       quantityAvailable: 2,
       moq: null,
-      tradeLocations: ["上海"],
+      tradeLocations: ["国内"],
       paymentMethods: [],
       currency: "CNY",
       cost: null,
@@ -300,10 +313,10 @@ async function main() {
       createdByUserId: userB.id,
       status: SupplyStatus.CURRENT,
       packageTag: "SPOT",
-      title: "现货 · A100-40G · 上海",
+      title: "现货 · A100-40G · 国内",
       model: "A100-40G",
       quantityAvailable: 2,
-      tradeLocations: ["上海"],
+      tradeLocations: ["国内"],
       currency: "CNY",
       offlineCollect: false,
       isIncomplete: true,
@@ -454,8 +467,8 @@ async function main() {
       createdByUserId: userB.id,
       status: CustomerStatus.GENERAL,
       packageTag: "FORWARD",
-      title: "期货 · 上海",
-      tradeLocations: ["上海"],
+      title: "期货 · 国内",
+      tradeLocations: ["国内"],
       brand: null,
       model: null,
       nicLabel: null,
@@ -476,8 +489,8 @@ async function main() {
       createdByUserId: userB.id,
       status: CustomerStatus.GENERAL,
       packageTag: "FORWARD",
-      title: "期货 · 上海",
-      tradeLocations: ["上海"],
+      title: "期货 · 国内",
+      tradeLocations: ["国内"],
       currency: "CNY",
       isIncomplete: true,
       missingFields: [
@@ -559,7 +572,9 @@ async function main() {
   });
   console.log("Demo password for all seed users:", DEMO_PASSWORD);
   console.log("Currencies: CNY, HKD, USD, USDT");
-  console.log("Trade terms: LC, TT, CASH, PREPAID, OA, MIXED");
+  console.log(
+    "Trade terms: LC, SBLC, TT, COD, 预付, 共管, 本票, USDT",
+  );
 }
 
 main()

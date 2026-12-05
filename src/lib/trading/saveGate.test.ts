@@ -18,7 +18,7 @@ describe("evaluateSaveGate §5.2b (field overhaul)", () => {
       packageTag: "SPOT",
       brand: "NVIDIA",
       quantityAvailable: 4,
-      tradeLocations: ["深圳"],
+      tradeLocations: ["国内"],
       nicLabel: "T3",
       paymentMethods: ["TT"],
       currency: "CNY",
@@ -53,7 +53,7 @@ describe("evaluateSaveGate §5.2b (field overhaul)", () => {
       brand: "Dell",
       model: "R760",
       quantityAvailable: 1,
-      tradeLocations: ["上海"],
+      tradeLocations: ["国内"],
       offlineCollect: true,
     });
     expect(result.canSave).toBe(true);

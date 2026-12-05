@@ -24,7 +24,7 @@ describe("evaluateCustomerSaveGate (field overhaul)", () => {
   it("allows save when hard fields present even if soft missing", () => {
     const result = evaluateCustomerSaveGate({
       packageTag: "FORWARD",
-      tradeLocations: ["上海"],
+      tradeLocations: ["国内"],
     });
     expect(result.canSave).toBe(true);
     expect(result.isIncomplete).toBe(true);

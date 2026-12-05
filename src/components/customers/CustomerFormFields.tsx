@@ -108,7 +108,6 @@ export function CustomerFormFields({
         requiredHint="*"
         options={lex.tradeLocations}
         defaults={defaults?.tradeLocations}
-        customName="tradeLocationsCustom"
         readOnly={readOnly}
       />
 
@@ -144,7 +143,6 @@ export function CustomerFormFields({
         label="付款方式"
         options={lex.paymentMethods}
         defaults={defaults?.paymentMethods}
-        customName="paymentMethodsCustom"
         readOnly={readOnly}
       />
 

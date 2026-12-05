@@ -114,7 +114,6 @@ export function SupplyFormFields({
         requiredHint="*"
         options={lex.tradeLocations}
         defaults={defaults?.tradeLocations}
-        customName="tradeLocationsCustom"
         readOnly={readOnly}
       />
 
@@ -181,7 +180,6 @@ export function SupplyFormFields({
         label="付款方式"
         options={lex.paymentMethods}
         defaults={defaults?.paymentMethods}
-        customName="paymentMethodsCustom"
         readOnly={readOnly}
       />
 

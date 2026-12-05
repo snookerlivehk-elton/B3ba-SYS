@@ -5,6 +5,8 @@ import { parseOptionalFloat } from "./supplyFields";
 import { formatFieldDiffTitle } from "./logDiffFormat";
 import { packageTagLabel, parsePackageTag } from "./packageTag";
 import { parseMultiSelectForm } from "./fieldLexicon";
+import { mapLegacyPaymentMethods } from "./settingsTradeTerms";
+import { normalizeTradeLocations } from "./tradeLocations";
 
 export const CUSTOMER_EDITABLE_FIELDS = [
   "partyId",
@@ -159,15 +161,13 @@ export function customerValuesFromForm(input: {
     status: input.status,
     packageTag: parsePackageTag(input.packageTag),
     title: normalizeOptionalText(input.title) ?? "",
-    tradeLocations: (input.tradeLocations ?? [])
-      .map((v) => v.trim())
-      .filter(Boolean),
+    tradeLocations: normalizeTradeLocations(input.tradeLocations ?? []),
     brand: normalizeOptionalText(input.brand),
     model: normalizeOptionalText(input.model),
     nicLabel: normalizeOptionalText(input.nicLabel),
-    paymentMethods: (input.paymentMethods ?? [])
-      .map((v) => v.trim())
-      .filter(Boolean),
+    paymentMethods: mapLegacyPaymentMethods(
+      (input.paymentMethods ?? []).map((v) => v.trim()).filter(Boolean),
+    ),
     currency: normalizeOptionalText(input.currency) ?? "CNY",
     templateNote: normalizeOptionalText(input.templateNote),
   };
@@ -182,19 +182,11 @@ export function customerValuesFromFormData(
     status,
     packageTag: String(formData.get("packageTag") || ""),
     title: String(formData.get("title") || ""),
-    tradeLocations: parseMultiSelectForm(
-      formData,
-      "tradeLocations",
-      "tradeLocationsCustom",
-    ),
+    tradeLocations: parseMultiSelectForm(formData, "tradeLocations"),
     brand: String(formData.get("brand") || ""),
     model: String(formData.get("model") || ""),
     nicLabel: String(formData.get("nicLabel") || ""),
-    paymentMethods: parseMultiSelectForm(
-      formData,
-      "paymentMethods",
-      "paymentMethodsCustom",
-    ),
+    paymentMethods: parseMultiSelectForm(formData, "paymentMethods"),
     currency: String(formData.get("currency") || ""),
     templateNote: String(formData.get("templateNote") || ""),
   });

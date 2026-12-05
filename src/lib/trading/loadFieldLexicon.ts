@@ -1,21 +1,16 @@
 import { prisma } from "@/lib/db";
-import {
-  emptyFieldLexicon,
-  flattenStringArrays,
-  mergeFieldLexicon,
-  type FieldLexicon,
-} from "./fieldLexicon";
+import { mergeFieldLexicon, type FieldLexicon } from "./fieldLexicon";
+import { DEFAULT_PAYMENT_METHOD_CODES } from "./settingsTradeTerms";
+import { TRADE_LOCATION_OPTIONS } from "./tradeLocations";
 
-/** Distinct historical answers per field for dropdowns + AI lexicon. */
+/** Distinct historical answers + TradeTermDict payment codes for forms / AI. */
 export async function loadFieldLexicon(): Promise<FieldLexicon> {
-  const [supplies, customers] = await Promise.all([
+  const [supplies, customers, tradeTerms] = await Promise.all([
     prisma.supplyOffer.findMany({
       select: {
         brand: true,
         model: true,
         nicLabel: true,
-        tradeLocations: true,
-        paymentMethods: true,
       },
       take: 500,
       orderBy: { updatedAt: "desc" },
@@ -25,11 +20,14 @@ export async function loadFieldLexicon(): Promise<FieldLexicon> {
         brand: true,
         model: true,
         nicLabel: true,
-        tradeLocations: true,
-        paymentMethods: true,
       },
       take: 500,
       orderBy: { updatedAt: "desc" },
+    }),
+    prisma.tradeTermDict.findMany({
+      where: { isActive: true },
+      orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
+      select: { code: true },
     }),
   ]);
 
@@ -45,20 +43,24 @@ export async function loadFieldLexicon(): Promise<FieldLexicon> {
     ...supplies.map((s) => s.nicLabel),
     ...customers.map((c) => c.nicLabel),
   ];
-  const tradeLocations = flattenStringArrays([
-    ...supplies.map((s) => s.tradeLocations),
-    ...customers.map((c) => c.tradeLocations),
-  ]);
-  const paymentMethods = flattenStringArrays([
-    ...supplies.map((s) => s.paymentMethods),
-    ...customers.map((c) => c.paymentMethods),
-  ]);
 
-  return mergeFieldLexicon(emptyFieldLexicon(), {
-    brands: brands.filter(Boolean) as string[],
-    models: models.filter(Boolean) as string[],
-    nicLabels: nicLabels.filter(Boolean) as string[],
-    tradeLocations,
-    paymentMethods,
-  });
+  const paymentMethods =
+    tradeTerms.length > 0
+      ? tradeTerms.map((t) => t.code)
+      : [...DEFAULT_PAYMENT_METHOD_CODES];
+
+  return mergeFieldLexicon(
+    {
+      brands: [],
+      models: [],
+      nicLabels: [],
+      tradeLocations: [...TRADE_LOCATION_OPTIONS],
+      paymentMethods,
+    },
+    {
+      brands: brands.filter(Boolean) as string[],
+      models: models.filter(Boolean) as string[],
+      nicLabels: nicLabels.filter(Boolean) as string[],
+    },
+  );
 }

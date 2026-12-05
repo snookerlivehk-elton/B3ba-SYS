@@ -7,8 +7,6 @@ describe("mapIntakeWithLexicon", () => {
     brands: ["NVIDIA", "Dell"],
     models: ["H100-80G", "A100-40G"],
     nicLabels: ["T3", "T4"],
-    tradeLocations: ["深圳", "香港"],
-    paymentMethods: ["TT", "LC"],
   });
 
   it("maps package tag brand model nic locations from text", () => {
@@ -20,7 +18,7 @@ describe("mapIntakeWithLexicon", () => {
     expect(s.brand).toBe("NVIDIA");
     expect(s.model).toBe("H100-80G");
     expect(s.nicLabel).toBe("T3");
-    expect(s.tradeLocations).toContain("深圳");
+    expect(s.tradeLocations).toContain("国内");
     expect(s.paymentMethods).toContain("TT");
     expect(s.quote).toBe(180000);
     expect(s.moq).toBe(2);
@@ -37,8 +35,6 @@ describe("fillIntakeFromText", () => {
       rawText: "期货 Dell 香港 LC",
       lexicon: mergeFieldLexicon(emptyFieldLexicon(), {
         brands: ["Dell"],
-        tradeLocations: ["香港"],
-        paymentMethods: ["LC"],
       }),
     });
     expect(result.usedLexiconFallback).toBe(true);

@@ -2,6 +2,11 @@ import type { PackageTag } from "@prisma/client";
 import { getConfiguredTextModel } from "./modelConfig";
 import type { FieldLexicon } from "@/lib/trading/fieldLexicon";
 import { parsePackageTag } from "@/lib/trading/packageTag";
+import {
+  extractTradeLocationsFromText,
+  normalizeTradeLocations,
+} from "@/lib/trading/tradeLocations";
+import { mapLegacyPaymentMethods } from "@/lib/trading/settingsTradeTerms";
 
 export type IntakeKind = "supply" | "customer";
 
@@ -76,8 +81,10 @@ export function mapIntakeWithLexicon(
   const brand = pickLexiconMatch(text, lexicon.brands);
   const model = pickLexiconMatch(text, lexicon.models);
   const nicLabel = pickLexiconMatch(text, lexicon.nicLabels);
-  const tradeLocations = pickAllLexiconMatches(text, lexicon.tradeLocations);
-  const paymentMethods = pickAllLexiconMatches(text, lexicon.paymentMethods);
+  const tradeLocations = extractTradeLocationsFromText(text);
+  const paymentMethods = mapLegacyPaymentMethods(
+    pickAllLexiconMatches(text, lexicon.paymentMethods),
+  );
 
   let currency: string | null = null;
   for (const code of ["USDT", "HKD", "USD", "CNY"]) {
@@ -126,8 +133,8 @@ function lexiconPromptBlock(lexicon: FieldLexicon): string {
     `brands: ${lexicon.brands.slice(0, 40).join(" | ") || "(none)"}`,
     `models: ${lexicon.models.slice(0, 40).join(" | ") || "(none)"}`,
     `nicLabels: ${lexicon.nicLabels.slice(0, 40).join(" | ") || "(none)"}`,
-    `tradeLocations: ${lexicon.tradeLocations.slice(0, 40).join(" | ") || "(none)"}`,
-    `paymentMethods: ${lexicon.paymentMethods.slice(0, 40).join(" | ") || "(none)"}`,
+    `tradeLocations (ONLY these): ${lexicon.tradeLocations.join(" | ")}`,
+    `paymentMethods (TradeTermDict codes): ${lexicon.paymentMethods.slice(0, 40).join(" | ") || "(none)"}`,
   ].join("\n");
 }
 
@@ -160,8 +167,8 @@ function normalizeSuggestion(raw: Record<string, unknown>): IntakeFillSuggestion
     brand: asStr(raw.brand),
     model: asStr(raw.model),
     nicLabel: asStr(raw.nicLabel),
-    tradeLocations: asList(raw.tradeLocations),
-    paymentMethods: asList(raw.paymentMethods),
+    tradeLocations: normalizeTradeLocations(asList(raw.tradeLocations)),
+    paymentMethods: mapLegacyPaymentMethods(asList(raw.paymentMethods)),
     currency: asStr(raw.currency),
     quantityAvailable: asNum(raw.quantityAvailable),
     moq: asNum(raw.moq),

@@ -110,7 +110,7 @@ describe("supply update-log planners", () => {
       packageTag: "SPOT",
       brand: "NVIDIA",
       quantityAvailable: 2,
-      tradeLocations: ["深圳"],
+      tradeLocations: ["国内"],
     });
     const after = supplyValuesFromForm({
       partyId: "p1",
@@ -119,7 +119,7 @@ describe("supply update-log planners", () => {
       packageTag: "SPOT",
       brand: "NVIDIA",
       quantityAvailable: 2,
-      tradeLocations: ["深圳"],
+      tradeLocations: ["国内"],
     });
     const changes = buildSupplyFieldChanges(before, after);
     expect(changes.map((c) => c.field).sort()).toEqual(["status", "templateNote"]);
