@@ -4,6 +4,7 @@ import { useActionState, useMemo, useState } from "react";
 import type { AttachmentKind, ContractTextRole } from "@prisma/client";
 import {
   confirmContractTextAction,
+  deleteContractTextAction,
   runContractDiffAction,
   saveContractTextDraftAction,
   startOcrPipelineAction,
@@ -73,6 +74,10 @@ export function ContractTextPanel({
   );
   const [diffState, diffAction, diffPending] = useActionState(
     runContractDiffAction,
+    initial,
+  );
+  const [delTextState, delTextAction, delTextPending] = useActionState(
+    deleteContractTextAction,
     initial,
   );
 
@@ -158,6 +163,24 @@ export function ContractTextPanel({
               : ""}
           </p>
           <pre className="contract-pre">{confirmed.bodyText}</pre>
+          {canEdit ? (
+            <form action={delTextAction} className="contract-draft__actions">
+              <input type="hidden" name="versionId" value={confirmed.id} />
+              <button
+                type="submit"
+                className="btn-secondary btn-secondary--compact"
+                disabled={delTextPending}
+              >
+                {delTextPending ? "删除中…" : "删除此文字"}
+              </button>
+            </form>
+          ) : null}
+          {delTextState.error ? (
+            <p className="form-msg--error">{delTextState.error}</p>
+          ) : null}
+          {delTextState.ok && delTextState.message ? (
+            <p className="form-msg--ok">{delTextState.message}</p>
+          ) : null}
         </div>
       ) : (
         <p className="muted">尚无已确认的{CONTRACT_TEXT_ROLE_LABELS[role]}</p>

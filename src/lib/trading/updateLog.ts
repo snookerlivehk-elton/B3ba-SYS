@@ -430,6 +430,48 @@ export function planAttachmentDeleteLog(args: {
   fileName: string;
   kindLabel: string;
   attachmentId: string;
+  /** Hard-deleted ContractTextVersion rows linked via sourceAttachmentId */
+  cascadedContractTexts?: number;
+  /** Hard-deleted AttachmentTextVersion rows (SPEC／BOM extracts + PDF meta) */
+  cascadedAttachmentTexts?: number;
+  cascadeSuffix?: string;
+}): AppendUpdateLogInput {
+  const cascadedContractTexts = args.cascadedContractTexts ?? 0;
+  const cascadedAttachmentTexts = args.cascadedAttachmentTexts ?? 0;
+  const suffix = args.cascadeSuffix ?? "";
+  return {
+    subjectType: args.subjectType,
+    supplyOfferId: args.supplyOfferId,
+    customerLeadId: args.customerLeadId,
+    eventType: "ATTACHMENT",
+    actorUserId: args.actorUserId,
+    actorDisplayName: args.actorDisplayName,
+    title: `删除附件「${args.fileName}」（${args.kindLabel}）${suffix}· ${args.actorDisplayName}`,
+    body:
+      cascadedContractTexts + cascadedAttachmentTexts > 0
+        ? `级联清除合约文字 ${cascadedContractTexts}、规格提取 ${cascadedAttachmentTexts}`
+        : null,
+    diff: {
+      action: "delete",
+      attachmentId: args.attachmentId,
+      fileName: args.fileName,
+      kindLabel: args.kindLabel,
+      cascadedContractTexts,
+      cascadedAttachmentTexts,
+      changedBy: args.actorDisplayName,
+    },
+  };
+}
+
+export function planContractTextDeleteLog(args: {
+  subjectType: UpdateLogSubjectType;
+  supplyOfferId?: string;
+  customerLeadId?: string;
+  actorUserId: string;
+  actorDisplayName: string;
+  roleLabel: string;
+  versionId: string;
+  status: string;
 }): AppendUpdateLogInput {
   return {
     subjectType: args.subjectType,
@@ -438,13 +480,45 @@ export function planAttachmentDeleteLog(args: {
     eventType: "ATTACHMENT",
     actorUserId: args.actorUserId,
     actorDisplayName: args.actorDisplayName,
-    title: `删除附件「${args.fileName}」（${args.kindLabel}）· ${args.actorDisplayName}`,
+    title: `删除${args.roleLabel}（${args.status}）· ${args.actorDisplayName}`,
     body: null,
     diff: {
-      action: "delete",
-      attachmentId: args.attachmentId,
-      fileName: args.fileName,
-      kindLabel: args.kindLabel,
+      action: "delete_contract_text",
+      versionId: args.versionId,
+      roleLabel: args.roleLabel,
+      status: args.status,
+      changedBy: args.actorDisplayName,
+    },
+  };
+}
+
+export function planSpecTextDeleteLog(args: {
+  subjectType: UpdateLogSubjectType;
+  supplyOfferId?: string;
+  customerLeadId?: string;
+  actorUserId: string;
+  actorDisplayName: string;
+  versionId: string;
+  status: string;
+  attachmentLabel?: string | null;
+  hadPdf?: boolean;
+}): AppendUpdateLogInput {
+  const label = args.attachmentLabel?.trim() || "规格／BOM";
+  return {
+    subjectType: args.subjectType,
+    supplyOfferId: args.supplyOfferId,
+    customerLeadId: args.customerLeadId,
+    eventType: "ATTACHMENT",
+    actorUserId: args.actorUserId,
+    actorDisplayName: args.actorDisplayName,
+    title: `删除规格提取「${label}」（${args.status}）· ${args.actorDisplayName}`,
+    body: null,
+    diff: {
+      action: "delete_spec_text",
+      versionId: args.versionId,
+      status: args.status,
+      attachmentLabel: label,
+      hadPdf: Boolean(args.hadPdf),
       changedBy: args.actorDisplayName,
     },
   };

@@ -7,14 +7,17 @@ import {
   parseContractTextRole,
   parseSubjectType,
 } from "./attachments";
+import { formatCascadeDeleteSuffix } from "./attachmentCascade";
 import {
   planAttachmentDeleteLog,
   planAttachmentRenameLog,
   planAttachmentUploadLog,
   planContractCompareLog,
   planContractTextConfirmLog,
+  planContractTextDeleteLog,
   planSpecPdfExportLog,
   planSpecTextConfirmLog,
+  planSpecTextDeleteLog,
 } from "./updateLog";
 
 describe("attachment parsers", () => {
@@ -61,8 +64,47 @@ describe("attachment update-log planners", () => {
       fileName: "签回.pdf",
       kindLabel: "签回合约",
       attachmentId: "a2",
+      cascadedContractTexts: 2,
+      cascadedAttachmentTexts: 1,
+      cascadeSuffix: formatCascadeDeleteSuffix({
+        contractTextCount: 2,
+        attachmentTextCount: 1,
+        pdfStorageKeys: ["k"],
+      }),
     });
-    expect(del.diff).toMatchObject({ action: "delete" });
+    expect(del.diff).toMatchObject({
+      action: "delete",
+      cascadedContractTexts: 2,
+      cascadedAttachmentTexts: 1,
+    });
+    expect(del.title).toContain("并清除");
+    expect(del.body).toContain("合约文字 2");
+
+    const delContract = planContractTextDeleteLog({
+      subjectType: "SUPPLY_OFFER",
+      supplyOfferId: "s1",
+      actorUserId: "u1",
+      actorDisplayName: "A",
+      roleLabel: "合约原文",
+      versionId: "ct1",
+      status: "CONFIRMED",
+    });
+    expect(delContract.diff).toMatchObject({ action: "delete_contract_text" });
+
+    const delSpec = planSpecTextDeleteLog({
+      subjectType: "SUPPLY_OFFER",
+      supplyOfferId: "s1",
+      actorUserId: "u1",
+      actorDisplayName: "A",
+      versionId: "at1",
+      status: "CONFIRMED",
+      attachmentLabel: "BOM",
+      hadPdf: true,
+    });
+    expect(delSpec.diff).toMatchObject({
+      action: "delete_spec_text",
+      hadPdf: true,
+    });
 
     const confirm = planContractTextConfirmLog({
       subjectType: "SUPPLY_OFFER",

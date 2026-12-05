@@ -15,8 +15,10 @@ import {
   planAttachmentUploadLog,
   planContractCompareLog,
   planContractTextConfirmLog,
+  planContractTextDeleteLog,
   planSpecPdfExportLog,
   planSpecTextConfirmLog,
+  planSpecTextDeleteLog,
 } from "@/lib/trading/updateLog";
 import {
   ATTACHMENT_KIND_LABELS,
@@ -28,6 +30,10 @@ import {
   parseSubjectType,
   type ContractSubjectType,
 } from "@/lib/trading/attachments";
+import {
+  formatCascadeDeleteSuffix,
+  type AttachmentCascadeSummary,
+} from "@/lib/trading/attachmentCascade";
 import {
   attachmentDisplayLabel,
   formatSpecBomRowsJson,
@@ -302,36 +308,213 @@ export async function deleteAttachmentAction(
   const actor = actorDisplayName(ctx);
   const kindLabel = ATTACHMENT_KIND_LABELS[row.kind];
 
+  const cascade: AttachmentCascadeSummary = await prisma.$transaction(
+    async (tx) => {
+      const [contractTexts, attachmentTexts] = await Promise.all([
+        tx.contractTextVersion.findMany({
+          where: { sourceAttachmentId: row.id },
+          select: { id: true },
+        }),
+        tx.attachmentTextVersion.findMany({
+          where: { sourceAttachmentId: row.id },
+          select: { id: true, pdfStorageKey: true },
+        }),
+      ]);
+
+      // Text versions have no soft-delete; hard-delete to match "remove with parent".
+      // Parent TradingAttachment keeps soft-delete (deletedAt).
+      if (contractTexts.length > 0) {
+        await tx.contractTextVersion.deleteMany({
+          where: { sourceAttachmentId: row.id },
+        });
+      }
+      if (attachmentTexts.length > 0) {
+        await tx.attachmentTextVersion.deleteMany({
+          where: { sourceAttachmentId: row.id },
+        });
+      }
+
+      await tx.tradingAttachment.update({
+        where: { id: row.id },
+        data: { deletedAt: new Date() },
+      });
+
+      const summary: AttachmentCascadeSummary = {
+        contractTextCount: contractTexts.length,
+        attachmentTextCount: attachmentTexts.length,
+        pdfStorageKeys: attachmentTexts
+          .map((t) => t.pdfStorageKey)
+          .filter((k): k is string => Boolean(k)),
+      };
+      const cascadeSuffix = formatCascadeDeleteSuffix(summary);
+
+      await appendUpdateLog(
+        planAttachmentDeleteLog({
+          subjectType,
+          supplyOfferId: row.supplyOfferId ?? undefined,
+          customerLeadId: row.customerLeadId ?? undefined,
+          actorUserId: ctx.userId,
+          actorDisplayName: actor,
+          fileName: row.fileName,
+          kindLabel,
+          attachmentId: row.id,
+          cascadedContractTexts: summary.contractTextCount,
+          cascadedAttachmentTexts: summary.attachmentTextCount,
+          cascadeSuffix,
+        }),
+        tx,
+      );
+
+      return summary;
+    },
+  );
+
+  const storage = getObjectStorage();
+  const blobKeys = [
+    ...(row.storageKey ? [row.storageKey] : []),
+    ...cascade.pdfStorageKeys,
+  ];
+  for (const key of blobKeys) {
+    try {
+      await storage.delete(key);
+    } catch {
+      // DB delete succeeded even if blob cleanup fails
+    }
+  }
+
+  revalidateSubjectPaths(subjectType, subjectId);
+  const cascadeSuffix = formatCascadeDeleteSuffix(cascade);
+  return {
+    ok: true,
+    message: `已删除「${row.fileName}」${cascadeSuffix}`,
+  };
+}
+
+/** Delete a ContractTextVersion alone (draft or confirmed). */
+export async function deleteContractTextAction(
+  _prev: AttachmentActionState,
+  formData: FormData,
+): Promise<AttachmentActionState> {
+  const ctx = await requireTradingContext();
+  try {
+    assertCanEdit(ctx);
+  } catch (e) {
+    if (e instanceof PermissionError) return formError(e.message);
+    throw e;
+  }
+
+  const versionId = String(formData.get("versionId") || "").trim();
+  if (!versionId) return formError("缺少文字版本");
+
+  const row = await prisma.contractTextVersion.findUnique({
+    where: { id: versionId },
+  });
+  if (!row) return formError("文字版本不存在");
+
+  const subjectType = row.subjectType as ContractSubjectType;
+  const subjectId = row.supplyOfferId || row.customerLeadId;
+  if (
+    (subjectType !== "SUPPLY_OFFER" && subjectType !== "CUSTOMER_LEAD") ||
+    !subjectId
+  ) {
+    return formError("文字未关联货源／客源");
+  }
+
+  const actor = actorDisplayName(ctx);
+  const roleLabel = CONTRACT_TEXT_ROLE_LABELS[row.role];
+
   await prisma.$transaction(async (tx) => {
-    await tx.tradingAttachment.update({
-      where: { id: row.id },
-      data: { deletedAt: new Date() },
-    });
+    await tx.contractTextVersion.delete({ where: { id: row.id } });
     await appendUpdateLog(
-      planAttachmentDeleteLog({
+      planContractTextDeleteLog({
         subjectType,
         supplyOfferId: row.supplyOfferId ?? undefined,
         customerLeadId: row.customerLeadId ?? undefined,
         actorUserId: ctx.userId,
         actorDisplayName: actor,
-        fileName: row.fileName,
-        kindLabel,
-        attachmentId: row.id,
+        roleLabel,
+        versionId: row.id,
+        status: row.status,
       }),
       tx,
     );
   });
 
-  if (row.storageKey) {
+  revalidateSubjectPaths(subjectType, subjectId);
+  return { ok: true, message: `已删除${roleLabel}` };
+}
+
+/** Delete an AttachmentTextVersion (SPEC／BOM extract) alone, incl. generated PDF blob. */
+export async function deleteSpecTextAction(
+  _prev: AttachmentActionState,
+  formData: FormData,
+): Promise<AttachmentActionState> {
+  const ctx = await requireTradingContext();
+  try {
+    assertCanEdit(ctx);
+  } catch (e) {
+    if (e instanceof PermissionError) return formError(e.message);
+    throw e;
+  }
+
+  const versionId = String(formData.get("versionId") || "").trim();
+  if (!versionId) return formError("缺少规格提取");
+
+  const row = await prisma.attachmentTextVersion.findUnique({
+    where: { id: versionId },
+    include: {
+      sourceAttachment: {
+        select: { displayTitle: true, fileName: true },
+      },
+    },
+  });
+  if (!row) return formError("规格提取不存在");
+
+  const subjectType = row.subjectType as ContractSubjectType;
+  const subjectId = row.supplyOfferId || row.customerLeadId;
+  if (
+    (subjectType !== "SUPPLY_OFFER" && subjectType !== "CUSTOMER_LEAD") ||
+    !subjectId
+  ) {
+    return formError("提取未关联货源／客源");
+  }
+
+  const actor = actorDisplayName(ctx);
+  const attachmentLabel = row.sourceAttachment
+    ? attachmentDisplayLabel({
+        displayTitle: row.sourceAttachment.displayTitle,
+        fileName: row.sourceAttachment.fileName,
+      })
+    : "手贴规格";
+
+  await prisma.$transaction(async (tx) => {
+    await tx.attachmentTextVersion.delete({ where: { id: row.id } });
+    await appendUpdateLog(
+      planSpecTextDeleteLog({
+        subjectType,
+        supplyOfferId: row.supplyOfferId ?? undefined,
+        customerLeadId: row.customerLeadId ?? undefined,
+        actorUserId: ctx.userId,
+        actorDisplayName: actor,
+        versionId: row.id,
+        status: row.status,
+        attachmentLabel,
+        hadPdf: Boolean(row.pdfStorageKey),
+      }),
+      tx,
+    );
+  });
+
+  if (row.pdfStorageKey) {
     try {
-      await getObjectStorage().delete(row.storageKey);
+      await getObjectStorage().delete(row.pdfStorageKey);
     } catch {
-      // soft-deleted in DB even if blob delete fails
+      // row already removed
     }
   }
 
   revalidateSubjectPaths(subjectType, subjectId);
-  return { ok: true, message: `已删除「${row.fileName}」` };
+  return { ok: true, message: `已删除规格提取「${attachmentLabel}」` };
 }
 
 /**
