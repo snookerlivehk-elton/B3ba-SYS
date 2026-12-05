@@ -1,11 +1,33 @@
 import { accessSync, constants } from "fs";
 import path from "path";
+import type { PackageTag } from "@prisma/client";
 import type { SpecBomRow } from "@/lib/trading/specBom";
+import { packageTagLabel } from "@/lib/trading/packageTag";
+import {
+  formatPriceRangeWan,
+  formatSupplyFieldValue,
+} from "@/lib/trading/supplyFields";
 import {
   collectionFontFace,
   isCollectionFont,
   resolveCjkFontPath,
 } from "./font";
+
+/** Locked SPEC／BOM PDF supply (货源) master fields — labels match UI. */
+export type SpecBomPdfSupplyMaster = {
+  packageTag?: PackageTag | null;
+  tradeLocations?: string[] | null;
+  brand?: string | null;
+  model?: string | null;
+  quantityAvailable?: number | null;
+  moq?: number | null;
+  paymentMethods?: string[] | null;
+  currency?: string | null;
+  quoteMin?: number | null;
+  quoteMax?: number | null;
+  offlineCollect?: boolean | null;
+  templateNote?: string | null;
+};
 
 export type SpecBomPdfInput = {
   /** Display brand in header — locked: VH systems */
@@ -19,7 +41,8 @@ export type SpecBomPdfInput = {
   /** Attachment / extract label */
   attachmentLabel: string;
   rows: SpecBomRow[];
-  bodyText: string;
+  /** Supply master fields (货源 only). Omitted for 客源 until its PDF rules land. */
+  supply?: SpecBomPdfSupplyMaster | null;
   generatedAt?: Date;
   logoPath?: string | null;
 };
@@ -56,10 +79,87 @@ function formatGeneratedAt(d: Date): string {
   });
 }
 
+function dash(value: string | null | undefined): string {
+  const t = (value ?? "").trim();
+  return t && t !== "（空）" ? t : "—";
+}
+
+/** Build labeled supply lines for the PDF body (Chinese UI labels). */
+export function buildSupplyMasterLines(
+  supply: SpecBomPdfSupplyMaster,
+): Array<{ label: string; value: string }> {
+  const quote = formatPriceRangeWan(
+    supply.quoteMin,
+    supply.quoteMax,
+    // Currency shown on its own row; keep 原单价（万） as range only.
+    null,
+  );
+  return [
+    {
+      label: "套餐标签",
+      value: dash(packageTagLabel(supply.packageTag ?? null) || null),
+    },
+    {
+      label: "交易地点",
+      value: dash(
+        formatSupplyFieldValue("tradeLocations", supply.tradeLocations ?? []),
+      ),
+    },
+    {
+      label: "品牌",
+      value: dash(formatSupplyFieldValue("brand", supply.brand ?? null)),
+    },
+    {
+      label: "型号",
+      value: dash(formatSupplyFieldValue("model", supply.model ?? null)),
+    },
+    {
+      label: "可售数量",
+      value: dash(
+        formatSupplyFieldValue(
+          "quantityAvailable",
+          supply.quantityAvailable ?? null,
+        ),
+      ),
+    },
+    {
+      label: "MOQ",
+      value: dash(formatSupplyFieldValue("moq", supply.moq ?? null)),
+    },
+    {
+      label: "付款方式",
+      value: dash(
+        formatSupplyFieldValue("paymentMethods", supply.paymentMethods ?? []),
+      ),
+    },
+    {
+      label: "币种",
+      value: dash(formatSupplyFieldValue("currency", supply.currency ?? null)),
+    },
+    {
+      label: "原单价（万）",
+      value: dash(quote),
+    },
+    {
+      label: "可代收",
+      value: dash(
+        formatSupplyFieldValue("offlineCollect", supply.offlineCollect ?? null),
+      ),
+    },
+    {
+      label: "模版备注",
+      value: dash(
+        formatSupplyFieldValue("templateNote", supply.templateNote ?? null),
+      ),
+    },
+  ];
+}
+
 type PdfKitDocument = InstanceType<typeof import("pdfkit")>;
 
 /**
- * Server-generate SPEC／BOM PDF: VH systems header, title, party, PN/desc/qty table, full text.
+ * Server-generate SPEC／BOM PDF: VH systems header, title, party,
+ * supply master fields (货源), PN/desc/qty table. No trailing 全文 dump.
  *
  * pdfkit is loaded only here (dynamic import) so Turbopack never evaluates it at
  * module graph time for unrelated server actions.
@@ -102,6 +202,13 @@ export async function buildSpecBomPdf(input: SpecBomPdfInput): Promise<Buffer> {
     const pageWidth = doc.page.width - MARGIN * 2;
     let y = MARGIN;
 
+    const ensureSpace = (need: number): void => {
+      if (y + need > doc.page.height - MARGIN) {
+        doc.addPage();
+        y = MARGIN;
+      }
+    };
+
     // —— Header ——
     if (logo) {
       try {
@@ -142,12 +249,43 @@ export async function buildSpecBomPdf(input: SpecBomPdfInput): Promise<Buffer> {
       `生成：${formatGeneratedAt(generatedAt)}（Asia/Shanghai）`,
     ];
     for (const line of metaLines) {
+      ensureSpace(16);
       doc.text(line, MARGIN, y, { width: pageWidth });
       y = doc.y + 2;
     }
     y += 10;
 
+    // —— Supply master fields (货源) ——
+    if (input.supply) {
+      ensureSpace(28);
+      doc
+        .fontSize(12)
+        .fillColor("#0f172a")
+        .text("货源信息", MARGIN, y, { width: pageWidth });
+      y = doc.y + 8;
+
+      const labelCol = Math.min(100, pageWidth * 0.28);
+      const valueCol = pageWidth - labelCol;
+      doc.fontSize(9);
+
+      for (const row of buildSupplyMasterLines(input.supply)) {
+        const hLabel = doc.heightOfString(row.label, { width: labelCol - 4 });
+        const hValue = doc.heightOfString(row.value, { width: valueCol - 4 });
+        const rowH = Math.max(hLabel, hValue, 12) + 4;
+        ensureSpace(rowH + 2);
+        doc.fillColor("#64748b").text(row.label, MARGIN, y, {
+          width: labelCol - 4,
+        });
+        doc.fillColor("#1e293b").text(row.value, MARGIN + labelCol, y, {
+          width: valueCol - 4,
+        });
+        y += rowH;
+      }
+      y += 10;
+    }
+
     // —— PN / 描述 / 数量 table ——
+    ensureSpace(40);
     doc
       .fontSize(12)
       .fillColor("#0f172a")
@@ -174,7 +312,7 @@ export async function buildSpecBomPdf(input: SpecBomPdfInput): Promise<Buffer> {
       return top + h;
     };
 
-    const ensureSpace = (need: number): number => {
+    const ensureTableSpace = (need: number): number => {
       if (y + need > doc.page.height - MARGIN) {
         doc.addPage();
         y = MARGIN;
@@ -200,7 +338,7 @@ export async function buildSpecBomPdf(input: SpecBomPdfInput): Promise<Buffer> {
       const hQty = doc.heightOfString(qty, { width: colQty - rowPad * 2 });
       const rowH = Math.max(hPn, hDesc, hQty, 14) + rowPad * 2;
 
-      y = ensureSpace(rowH + 2);
+      y = ensureTableSpace(rowH + 2);
       doc
         .moveTo(MARGIN, y + rowH)
         .lineTo(MARGIN + pageWidth, y + rowH)
@@ -219,26 +357,6 @@ export async function buildSpecBomPdf(input: SpecBomPdfInput): Promise<Buffer> {
       });
       y += rowH;
     }
-
-    y += 16;
-    if (y > doc.page.height - MARGIN - 80) {
-      doc.addPage();
-      y = MARGIN;
-    }
-
-    doc
-      .fontSize(12)
-      .fillColor("#0f172a")
-      .text("全文", MARGIN, y, { width: pageWidth });
-    y = doc.y + 6;
-
-    const body = (input.bodyText || "").trim() || "（无全文）";
-    doc.fontSize(9).fillColor("#334155");
-    doc.text(body, MARGIN, y, {
-      width: pageWidth,
-      align: "left",
-      lineGap: 2,
-    });
 
     doc
       .fontSize(8)
