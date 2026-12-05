@@ -175,6 +175,15 @@ model CurrencyDict {
   sortOrder Int     @default(0)
 }
 
+/// SYS_ADMIN 系统设定键值（如 OpenRouter 文字／Vision 模型槽）；无密钥
+model SystemConfig {
+  id        String   @id @default(uuid())
+  key       String   @unique
+  value     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
 /// 供貨商／中介人名單（Party）
 model Party {
   id              String    @id @default(uuid())

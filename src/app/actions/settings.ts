@@ -10,7 +10,13 @@ import {
   setSessionCookie,
 } from "@/lib/auth/session";
 import { PermissionError, assertCanAccessSettings } from "@/lib/trading/permissions";
+import { upsertSystemConfigValue } from "@/lib/ai/modelConfig";
 import { currencyValuesFromForm } from "@/lib/trading/settingsCurrency";
+import {
+  AI_TEXT_MODEL_KEY,
+  AI_VISION_MODEL_KEY,
+  aiModelValuesFromForm,
+} from "@/lib/trading/settingsAiModels";
 import {
   assertSafeUserUpdate,
   userValuesFromForm,
@@ -200,4 +206,28 @@ export async function addCurrencyAction(
 
   revalidatePath("/settings");
   return { ok: true, message: `已加入币种 ${values.code}` };
+}
+
+export async function updateAiModelsAction(
+  _prev: SettingsActionState,
+  formData: FormData,
+): Promise<SettingsActionState> {
+  const gate = await requireAdminOrError();
+  if (!gate.ok) return gate.state;
+
+  const parsed = aiModelValuesFromForm(formData);
+  if (!parsed.ok) return formError(parsed.error);
+  const { textModel, visionModel } = parsed.values;
+
+  await upsertSystemConfigValue(AI_TEXT_MODEL_KEY, textModel);
+  await upsertSystemConfigValue(AI_VISION_MODEL_KEY, visionModel);
+
+  revalidatePath("/settings");
+  return {
+    ok: true,
+    message:
+      !textModel && !visionModel
+        ? "已清除资料库覆写；将使用环境变数／内建预设"
+        : "已储存 OpenRouter 模型槽",
+  };
 }

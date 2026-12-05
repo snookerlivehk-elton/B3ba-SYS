@@ -1,5 +1,5 @@
 import type { PackageTag } from "@prisma/client";
-import { resolveChatModel } from "./models";
+import { getConfiguredTextModel } from "./modelConfig";
 import type { FieldLexicon } from "@/lib/trading/fieldLexicon";
 import { parsePackageTag } from "@/lib/trading/packageTag";
 
@@ -215,10 +215,7 @@ export async function fillIntakeFromText(args: {
     };
   }
 
-  const model = resolveChatModel(
-    process.env.AI_MODEL_INTAKE,
-    process.env.AI_MODEL_DEFAULT,
-  );
+  const model = await getConfiguredTextModel();
   const base =
     process.env.OPENROUTER_BASE_URL?.trim() || "https://openrouter.ai/api/v1";
   const timeoutMs = Number(process.env.AI_REQUEST_TIMEOUT_MS || 60000);
