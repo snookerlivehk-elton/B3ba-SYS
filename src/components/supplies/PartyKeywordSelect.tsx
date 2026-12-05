@@ -5,20 +5,21 @@ import { useMemo, useState } from "react";
 export type PartyOption = {
   id: string;
   name: string;
+  recordCode?: string | null;
   contactName?: string | null;
   contactPhone?: string | null;
   contactEmail?: string | null;
 };
 
 function partySearchHaystack(p: PartyOption): string {
-  return [p.name, p.contactName, p.contactPhone, p.contactEmail]
+  return [p.recordCode, p.name, p.contactName, p.contactPhone, p.contactEmail]
     .filter(Boolean)
     .join(" ")
     .toLowerCase();
 }
 
 function partyOptionLabel(p: PartyOption): string {
-  const bits = [p.name];
+  const bits = [p.recordCode, p.name].filter(Boolean) as string[];
   if (p.contactName) bits.push(p.contactName);
   if (p.contactPhone) bits.push(p.contactPhone);
   return bits.join(" · ");
@@ -73,7 +74,7 @@ export function PartyKeywordSelect({
         type="search"
         value={keyword}
         onChange={(e) => setKeyword(e.target.value)}
-        placeholder="模糊搜名称／联络人／电话／电邮"
+        placeholder="模糊搜编号／名称／联络人／电话／电邮"
         className="field__control"
         autoComplete="off"
         enterKeyHint="search"

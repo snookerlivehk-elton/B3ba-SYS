@@ -20,6 +20,7 @@ import {
   planPartyFieldChangeLogs,
   planPartyNoteLog,
 } from "@/lib/trading/updateLog";
+import { allocateNextRecordCode } from "@/lib/trading/recordCode";
 
 export type PartyActionState = {
   error?: string;
@@ -60,8 +61,10 @@ export async function createPartyAction(
   const actor = actorDisplayName(ctx);
 
   const party = await prisma.$transaction(async (tx) => {
+    const recordCode = await allocateNextRecordCode("party", tx);
     const created = await tx.party.create({
       data: {
+        recordCode,
         name: values.name,
         contactName: values.contactName,
         contactPhone: values.contactPhone,

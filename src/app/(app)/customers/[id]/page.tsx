@@ -89,6 +89,7 @@ export default async function CustomerDetailPage({
       orderBy: [{ name: "asc" }],
       select: {
         id: true,
+        recordCode: true,
         name: true,
         contactName: true,
         contactPhone: true,
@@ -120,7 +121,7 @@ export default async function CustomerDetailPage({
   return (
     <ShellPage
       title={headline}
-      description={`${CUSTOMER_STATUS_LABELS[lead.status]} · ${lead.party.name} · 发起人 ${creator}`}
+      description={`${lead.recordCode} · ${CUSTOMER_STATUS_LABELS[lead.status]} · ${lead.party.name} · 发起人 ${creator}`}
     >
       <Link href="/customers" className="party-back">
         ← 返回客源

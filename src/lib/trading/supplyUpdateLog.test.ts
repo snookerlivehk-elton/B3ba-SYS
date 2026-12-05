@@ -17,6 +17,7 @@ function offerStub(
     Pick<SupplyOffer, "id" | "partyId" | "status" | "createdByUserId">,
 ): SupplyOffer {
   return {
+    recordCode: "S00001",
     title: null,
     packageTag: null,
     tradeLocations: [],

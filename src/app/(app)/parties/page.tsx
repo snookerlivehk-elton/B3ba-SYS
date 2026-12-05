@@ -44,7 +44,10 @@ export default async function PartiesPage() {
               <li key={party.id}>
                 <Link href={`/parties/${party.id}`} className="party-card">
                   <div className="party-card__row">
-                    <span className="party-card__name">{party.name}</span>
+                    <span className="party-card__name">
+                      <span className="record-code">{party.recordCode}</span>
+                      {party.name}
+                    </span>
                   </div>
                   <div className="party-card__meta">
                     {[party.contactName, party.contactPhone, party.contactEmail]

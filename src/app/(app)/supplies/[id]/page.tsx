@@ -83,6 +83,7 @@ export default async function SupplyDetailPage({
       orderBy: [{ name: "asc" }],
       select: {
         id: true,
+        recordCode: true,
         name: true,
         contactName: true,
         contactPhone: true,
@@ -113,7 +114,7 @@ export default async function SupplyDetailPage({
   return (
     <ShellPage
       title={headline}
-      description={`${SUPPLY_STATUS_LABELS[offer.status]} · ${offer.party.name} · 发起人 ${creator}`}
+      description={`${offer.recordCode} · ${SUPPLY_STATUS_LABELS[offer.status]} · ${offer.party.name} · 发起人 ${creator}`}
     >
       <Link href="/supplies" className="party-back">
         ← 返回货源

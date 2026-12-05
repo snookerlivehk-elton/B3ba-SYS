@@ -46,6 +46,7 @@ export async function searchCustomerLeadsForDeal(
     where: q
       ? {
           OR: [
+            { recordCode: { contains: q, mode: "insensitive" } },
             { title: { contains: q, mode: "insensitive" } },
             { companyName: { contains: q, mode: "insensitive" } },
             { contactName: { contains: q, mode: "insensitive" } },
@@ -55,6 +56,9 @@ export async function searchCustomerLeadsForDeal(
             {
               party: { contactName: { contains: q, mode: "insensitive" } },
             },
+            {
+              party: { recordCode: { contains: q, mode: "insensitive" } },
+            },
           ],
         }
       : undefined,
@@ -62,6 +66,7 @@ export async function searchCustomerLeadsForDeal(
     take,
     select: {
       id: true,
+      recordCode: true,
       title: true,
       companyName: true,
       contactName: true,
@@ -70,7 +75,7 @@ export async function searchCustomerLeadsForDeal(
   });
 
   return rows.map((row) => {
-    const label = customerDisplayLabel(row);
+    const label = `${row.recordCode} · ${customerDisplayLabel(row)}`;
     const metaParts = [row.party.name, row.contactName?.trim() || null].filter(
       Boolean,
     );
@@ -92,6 +97,7 @@ export async function searchSupplyOffersForDeal(
     where: q
       ? {
           OR: [
+            { recordCode: { contains: q, mode: "insensitive" } },
             { title: { contains: q, mode: "insensitive" } },
             { brand: { contains: q, mode: "insensitive" } },
             { model: { contains: q, mode: "insensitive" } },
@@ -103,6 +109,9 @@ export async function searchSupplyOffersForDeal(
             {
               party: { contactName: { contains: q, mode: "insensitive" } },
             },
+            {
+              party: { recordCode: { contains: q, mode: "insensitive" } },
+            },
           ],
         }
       : undefined,
@@ -110,6 +119,7 @@ export async function searchSupplyOffersForDeal(
     take,
     select: {
       id: true,
+      recordCode: true,
       title: true,
       brand: true,
       model: true,
@@ -119,7 +129,7 @@ export async function searchSupplyOffersForDeal(
   });
 
   return rows.map((row) => {
-    const label = supplyDisplayLabel(row);
+    const label = `${row.recordCode} · ${supplyDisplayLabel(row)}`;
     const metaParts = [
       row.party.name,
       row.listingCode?.trim() || null,

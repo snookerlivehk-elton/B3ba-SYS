@@ -144,6 +144,7 @@ async function main() {
     },
     create: {
       id: "00000000-0000-4000-8000-000000000001",
+      recordCode: "C00001",
       name: "诚渊供应链",
       contactName: "王经理",
       contactPhone: "+852-90001111",
@@ -166,6 +167,7 @@ async function main() {
     },
     create: {
       id: "00000000-0000-4000-8000-000000000002",
+      recordCode: "C00002",
       name: "星河贸易",
       contactName: "李经理",
       contactPhone: "+86-13900000000",
@@ -249,6 +251,7 @@ async function main() {
     },
     create: {
       id: "00000000-0000-4000-8000-000000000101",
+      recordCode: "S00001",
       partyId: partySupplier.id,
       createdByUserId: userA.id,
       status: SupplyStatus.HOT,
@@ -316,6 +319,7 @@ async function main() {
     },
     create: {
       id: "00000000-0000-4000-8000-000000000102",
+      recordCode: "S00002",
       partyId: partyIntermediary.id,
       createdByUserId: userB.id,
       status: SupplyStatus.CURRENT,
@@ -448,6 +452,7 @@ async function main() {
     },
     create: {
       id: "00000000-0000-4000-8000-000000000201",
+      recordCode: "D00001",
       partyId: partyIntermediary.id,
       createdByUserId: userA.id,
       status: CustomerStatus.REAL,
@@ -495,6 +500,7 @@ async function main() {
     },
     create: {
       id: "00000000-0000-4000-8000-000000000202",
+      recordCode: "D00002",
       partyId: partySupplier.id,
       createdByUserId: userB.id,
       status: CustomerStatus.GENERAL,
@@ -595,6 +601,49 @@ async function main() {
       },
     });
   }
+
+  // Keep RecordCodeCounter ahead of every assigned code (seed + any prior rows).
+  async function syncRecordCodeCounter(
+    id: "supply" | "customer" | "party",
+    prefix: "S" | "D" | "C",
+    codes: string[],
+  ) {
+    let max = 0;
+    for (const code of codes) {
+      const m = code.match(new RegExp(`^${prefix}(\\d+)$`, "i"));
+      if (m) max = Math.max(max, Number.parseInt(m[1], 10));
+    }
+    const nextValue = max + 1;
+    const existing = await prisma.recordCodeCounter.findUnique({ where: { id } });
+    await prisma.recordCodeCounter.upsert({
+      where: { id },
+      create: { id, nextValue },
+      update: {
+        nextValue: Math.max(existing?.nextValue ?? 1, nextValue),
+      },
+    });
+  }
+
+  const [allParties, allSupplies, allCustomers] = await Promise.all([
+    prisma.party.findMany({ select: { recordCode: true } }),
+    prisma.supplyOffer.findMany({ select: { recordCode: true } }),
+    prisma.customerLead.findMany({ select: { recordCode: true } }),
+  ]);
+  await syncRecordCodeCounter(
+    "party",
+    "C",
+    allParties.map((r) => r.recordCode),
+  );
+  await syncRecordCodeCounter(
+    "supply",
+    "S",
+    allSupplies.map((r) => r.recordCode),
+  );
+  await syncRecordCodeCounter(
+    "customer",
+    "D",
+    allCustomers.map((r) => r.recordCode),
+  );
 
   console.log("Seeded supplies:", {
     hot: supplyHot.title,

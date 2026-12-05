@@ -18,6 +18,7 @@ export default async function NewSupplyPage() {
       orderBy: [{ name: "asc" }],
       select: {
         id: true,
+        recordCode: true,
         name: true,
         contactName: true,
         contactPhone: true,
