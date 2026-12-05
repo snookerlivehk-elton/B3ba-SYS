@@ -39,6 +39,8 @@ export async function appendUpdateLog(
       body: input.body ?? null,
       titleTag: input.titleTag ?? null,
       reminderDueAt: input.reminderDueAt ?? null,
+      relatedEntityType: input.relatedEntityType ?? null,
+      relatedEntityId: input.relatedEntityId ?? null,
       diff,
       actorUserId: input.actorUserId,
       createdAt: now,

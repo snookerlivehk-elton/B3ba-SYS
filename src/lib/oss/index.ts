@@ -31,10 +31,3 @@ export function getObjectStorage(): ObjectStorage {
   return cached;
 }
 
-export function resetObjectStorageForTests(): void {
-  cached = null;
-}
-
-export function isOssLiveConfigured(): boolean {
-  return hasOssCredentials();
-}
