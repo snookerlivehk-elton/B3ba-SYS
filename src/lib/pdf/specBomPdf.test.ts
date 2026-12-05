@@ -1,6 +1,10 @@
 import { createRequire } from "module";
 import { describe, expect, it } from "vitest";
-import { buildSpecBomPdf, buildSpecPdfFileName } from "./specBomPdf";
+import {
+  buildSpecBomPdf,
+  buildSpecPdfFileName,
+  buildSupplyMasterLines,
+} from "./specBomPdf";
 import {
   collectionFontFace,
   isCollectionFont,
@@ -40,7 +44,48 @@ describe("specBomPdf", () => {
     );
   });
 
-  it("builds a PDF buffer with Chinese header and PN table", async () => {
+  it("formats supply master lines with UI labels and quote range", () => {
+    const lines = buildSupplyMasterLines({
+      packageTag: "SPOT",
+      tradeLocations: ["香港", "国内"],
+      brand: "Dell",
+      model: "R760",
+      quantityAvailable: 8,
+      moq: 1,
+      paymentMethods: ["TT"],
+      currency: "CNY",
+      quoteMin: 16,
+      quoteMax: 18,
+      offlineCollect: true,
+      templateNote: "模版备注正文",
+    });
+    const byLabel = Object.fromEntries(lines.map((l) => [l.label, l.value]));
+    expect(byLabel["套餐标签"]).toBe("现货");
+    expect(byLabel["交易地点"]).toBe("香港、国内");
+    expect(byLabel["品牌"]).toBe("Dell");
+    expect(byLabel["型号"]).toBe("R760");
+    expect(byLabel["可售数量"]).toBe("8");
+    expect(byLabel["MOQ"]).toBe("1");
+    expect(byLabel["付款方式"]).toBe("TT");
+    expect(byLabel["币种"]).toBe("CNY");
+    expect(byLabel["原单价（万）"]).toBe("16 – 18 万");
+    expect(byLabel["可代收"]).toBe("是");
+    expect(byLabel["模版备注"]).toBe("模版备注正文");
+  });
+
+  it("formats single quote without range", () => {
+    const lines = buildSupplyMasterLines({
+      quoteMin: 18,
+      quoteMax: 18,
+      offlineCollect: false,
+    });
+    const byLabel = Object.fromEntries(lines.map((l) => [l.label, l.value]));
+    expect(byLabel["原单价（万）"]).toBe("18 万");
+    expect(byLabel["可代收"]).toBe("否");
+    expect(byLabel["套餐标签"]).toBe("—");
+  });
+
+  it("builds a PDF buffer with Chinese header, supply fields, and PN table", async () => {
     const buf = await buildSpecBomPdf({
       brandName: "VH systems",
       title: "现货／Dell R760／香港",
@@ -51,7 +96,20 @@ describe("specBomPdf", () => {
         { module: "CPU", description: "Intel Xeon", qty: "2" },
         { module: "内存", description: "64GB", qty: "8" },
       ],
-      bodyText: "全文校对内容：含中文与 PN。",
+      supply: {
+        packageTag: "SPOT",
+        tradeLocations: ["香港"],
+        brand: "Dell",
+        model: "R760",
+        quantityAvailable: 4,
+        moq: 1,
+        paymentMethods: ["TT", "LC"],
+        currency: "CNY",
+        quoteMin: 18,
+        quoteMax: null,
+        offlineCollect: false,
+        templateNote: "客户发送用",
+      },
       generatedAt: new Date("2026-12-05T09:00:00.000Z"),
     });
     expect(buf.slice(0, 5).toString("utf8")).toBe("%PDF-");
@@ -62,14 +120,13 @@ describe("specBomPdf", () => {
     expect(asLatin).toContain("Identity-H");
   });
 
-  it("builds a PDF when rows are empty (fulltext only)", async () => {
+  it("builds a PDF for 客源 without supply block and without 全文", async () => {
     const buf = await buildSpecBomPdf({
       title: "客源标题",
       partyName: "中介人甲",
       subjectKindLabel: "客源",
       attachmentLabel: "手贴规格",
       rows: [],
-      bodyText: "仅全文，无表列。",
     });
     expect(buf.slice(0, 5).toString("utf8")).toBe("%PDF-");
   });

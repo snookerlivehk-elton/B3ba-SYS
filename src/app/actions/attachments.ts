@@ -1031,7 +1031,7 @@ export async function confirmSpecTextAction(
 }
 
 /**
- * Generate SPEC／BOM PDF from a CONFIRMED extract (table + fulltext).
+ * Generate SPEC／BOM PDF from a CONFIRMED extract (table + supply master fields).
  * Stores to OSS (or local stub), updates version pdf* fields, appends update log.
  * Available to all signed-in members (read-path export; not gated by canEdit).
  */
@@ -1055,6 +1055,16 @@ export async function generateSpecPdfAction(
           title: true,
           brand: true,
           model: true,
+          packageTag: true,
+          tradeLocations: true,
+          quantityAvailable: true,
+          moq: true,
+          paymentMethods: true,
+          currency: true,
+          quoteMin: true,
+          quoteMax: true,
+          offlineCollect: true,
+          templateNote: true,
           party: { select: { name: true } },
         },
       },
@@ -1088,14 +1098,29 @@ export async function generateSpecPdfAction(
   let title = "";
   let partyName = "";
   let subjectKindLabel = "货源";
-  if (subjectType === "SUPPLY_OFFER" && version.supplyOffer) {
+  const offer = version.supplyOffer;
+  const supplyMaster = offer
+    ? {
+        packageTag: offer.packageTag,
+        tradeLocations: offer.tradeLocations,
+        brand: offer.brand,
+        model: offer.model,
+        quantityAvailable: offer.quantityAvailable,
+        moq: offer.moq,
+        paymentMethods: offer.paymentMethods,
+        currency: offer.currency,
+        quoteMin: offer.quoteMin,
+        quoteMax: offer.quoteMax,
+        offlineCollect: offer.offlineCollect,
+        templateNote: offer.templateNote,
+      }
+    : null;
+  if (subjectType === "SUPPLY_OFFER" && offer) {
     title =
-      version.supplyOffer.title?.trim() ||
-      [version.supplyOffer.brand, version.supplyOffer.model]
-        .filter(Boolean)
-        .join(" ") ||
+      offer.title?.trim() ||
+      [offer.brand, offer.model].filter(Boolean).join(" ") ||
       "货源";
-    partyName = version.supplyOffer.party.name;
+    partyName = offer.party.name;
     subjectKindLabel = "货源";
   } else if (version.customerLead) {
     title =
@@ -1120,7 +1145,7 @@ export async function generateSpecPdfAction(
       subjectKindLabel,
       attachmentLabel,
       rows,
-      bodyText: version.bodyText,
+      supply: supplyMaster,
     });
   } catch (e) {
     const msg = e instanceof Error ? e.message : "PDF 生成失败";
