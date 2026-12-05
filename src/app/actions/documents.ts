@@ -24,6 +24,7 @@ import {
   DEFAULT_DOC_TEMPLATES,
   suggestTitleFromBrief,
 } from "@/lib/trading/docTemplates";
+import { loadDocLinkedSnapshot } from "@/lib/trading/docFieldSnapshot";
 
 export type DocumentActionState = {
   ok?: boolean;
@@ -157,10 +158,22 @@ export async function createAndGenerateDocumentAction(
   const briefText = String(formData.get("briefText") || "");
   const ocrText = String(formData.get("ocrText") || "").trim() || null;
   const titleRaw = String(formData.get("title") || "").trim();
+  const supplyOfferId =
+    String(formData.get("supplyOfferId") || "").trim() || null;
+  const customerLeadId =
+    String(formData.get("customerLeadId") || "").trim() || null;
 
   if (!templateId) return formError("请选择文件种类");
-  if (!briefText.trim() && !ocrText) {
-    return formError("请填写说明或先完成 OCR");
+
+  const linked = await loadDocLinkedSnapshot({
+    supplyOfferId,
+    customerLeadId,
+  });
+  if (!linked.ok) return formError(linked.error);
+
+  const linkedSnapshot = linked.snapshot.text.trim() || null;
+  if (!briefText.trim() && !ocrText && !linkedSnapshot) {
+    return formError("请填写说明、选择货源／客源，或先完成 OCR");
   }
 
   const template = await prisma.docTemplate.findFirst({
@@ -168,8 +181,15 @@ export async function createAndGenerateDocumentAction(
   });
   if (!template) return formError("范本不存在或已停用");
 
+  const titleHintParts = [
+    briefText.trim(),
+    linked.snapshot.supplyLabel,
+    linked.snapshot.customerLabel,
+    ocrText || "",
+  ].filter(Boolean);
   const title =
-    titleRaw || suggestTitleFromBrief(template.nameZh, briefText || ocrText || "");
+    titleRaw ||
+    suggestTitleFromBrief(template.nameZh, titleHintParts.join(" · ") || "");
 
   const gen = await generateDocumentDraft({
     systemPrompt: template.systemPrompt,
@@ -177,6 +197,7 @@ export async function createAndGenerateDocumentAction(
     briefText,
     ocrText,
     outlineHint: template.outlineHint,
+    linkedSnapshot,
   });
 
   if (!gen.text.trim()) {
@@ -191,6 +212,9 @@ export async function createAndGenerateDocumentAction(
         status: "DRAFT",
         briefText,
         ocrText,
+        supplyOfferId: linked.snapshot.supplyOfferId,
+        customerLeadId: linked.snapshot.customerLeadId,
+        linkedSnapshot,
         bodyText: gen.text,
         createdByUserId: ctx.userId,
       },
@@ -206,6 +230,9 @@ export async function createAndGenerateDocumentAction(
           skipped: gen.skipped,
           skipReason: gen.skipReason,
           notes: gen.notes,
+          supplyOfferId: linked.snapshot.supplyOfferId,
+          customerLeadId: linked.snapshot.customerLeadId,
+          hasLinkedSnapshot: Boolean(linkedSnapshot),
         },
         createdById: ctx.userId,
       },

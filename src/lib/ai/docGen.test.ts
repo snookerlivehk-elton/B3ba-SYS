@@ -19,6 +19,17 @@ describe("docGen", () => {
     expect(text).toContain("抬头／规格／报价");
   });
 
+  it("buildOfflineDraft includes linked field snapshot", () => {
+    const text = buildOfflineDraft({
+      templateName: "报价函",
+      briefText: "",
+      linkedSnapshot: "【货源】现货 H100\nParty：甲公司\n原单价：120 万 CNY",
+    });
+    expect(text).toContain("关联货源／客源字段");
+    expect(text).toContain("甲公司");
+    expect(text).toContain("120 万");
+  });
+
   it("generateDocumentDraft degrades without OpenRouter key", async () => {
     const prev = process.env.OPENROUTER_API_KEY;
     delete process.env.OPENROUTER_API_KEY;
@@ -30,6 +41,21 @@ describe("docGen", () => {
     expect(result.skipped).toBe(true);
     expect(result.skipReason).toBe("no_openrouter");
     expect(result.text).toContain("现货 4 卡");
+    if (prev !== undefined) process.env.OPENROUTER_API_KEY = prev;
+  });
+
+  it("generateDocumentDraft injects linked snapshot when brief empty", async () => {
+    const prev = process.env.OPENROUTER_API_KEY;
+    delete process.env.OPENROUTER_API_KEY;
+    const result = await generateDocumentDraft({
+      systemPrompt: "Write a quote.",
+      templateName: "报价函",
+      briefText: "  ",
+      linkedSnapshot: "【货源】H100\n付款方式：TT",
+    });
+    expect(result.skipped).toBe(true);
+    expect(result.skipReason).toBe("no_openrouter");
+    expect(result.text).toContain("付款方式：TT");
     if (prev !== undefined) process.env.OPENROUTER_API_KEY = prev;
   });
 

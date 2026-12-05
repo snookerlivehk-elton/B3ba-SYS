@@ -31,6 +31,12 @@ export default async function DocumentDraftPage({
     include: {
       template: { select: { nameZh: true, description: true } },
       createdBy: { select: { name: true, email: true } },
+      supplyOffer: {
+        select: { id: true, title: true, brand: true, model: true },
+      },
+      customerLead: {
+        select: { id: true, title: true, companyName: true },
+      },
       versions: {
         orderBy: { revision: "desc" },
         select: {
@@ -45,6 +51,17 @@ export default async function DocumentDraftPage({
   });
   if (!draft) notFound();
 
+  const supplyLabel =
+    draft.supplyOffer?.title?.trim() ||
+    [draft.supplyOffer?.brand, draft.supplyOffer?.model]
+      .filter(Boolean)
+      .join(" ") ||
+    null;
+  const customerLabel =
+    draft.customerLead?.title?.trim() ||
+    draft.customerLead?.companyName?.trim() ||
+    null;
+
   return (
     <ShellPage
       title={draft.title || draft.template.nameZh}
@@ -53,6 +70,28 @@ export default async function DocumentDraftPage({
       <p style={{ margin: "0 0 0.75rem" }}>
         <Link href="/documents">← 文件生成</Link>
       </p>
+
+      {draft.supplyOffer || draft.customerLead ? (
+        <p className="muted" style={{ margin: "0 0 0.75rem", fontSize: "0.9rem" }}>
+          {draft.supplyOffer ? (
+            <>
+              货源：
+              <Link href={`/supplies/${draft.supplyOffer.id}`}>
+                {supplyLabel || "货源"}
+              </Link>
+            </>
+          ) : null}
+          {draft.supplyOffer && draft.customerLead ? " · " : null}
+          {draft.customerLead ? (
+            <>
+              客源：
+              <Link href={`/customers/${draft.customerLead.id}`}>
+                {customerLabel || "客源"}
+              </Link>
+            </>
+          ) : null}
+        </p>
+      ) : null}
 
       {draft.briefText.trim() ? (
         <details style={{ marginBottom: "0.85rem" }}>
@@ -65,6 +104,21 @@ export default async function DocumentDraftPage({
             }}
           >
             {draft.briefText}
+          </pre>
+        </details>
+      ) : null}
+
+      {draft.linkedSnapshot?.trim() ? (
+        <details style={{ marginBottom: "0.85rem" }}>
+          <summary className="muted">注入字段快照</summary>
+          <pre
+            style={{
+              whiteSpace: "pre-wrap",
+              fontSize: "0.85rem",
+              margin: "0.4rem 0 0",
+            }}
+          >
+            {draft.linkedSnapshot}
           </pre>
         </details>
       ) : null}

@@ -262,6 +262,7 @@ model CustomerLead {
   attachmentTexts AttachmentTextVersion[]
   reminderTodos   ReminderTodo[]
   dealParticipants DealParticipant[]
+  docDrafts       DocDraft[]
 
   @@index([status, updatedAt])
   @@index([partyId])
@@ -358,6 +359,7 @@ model SupplyOffer {
   attachmentTexts AttachmentTextVersion[]
   reminderTodos   ReminderTodo[]
   deals           Deal[]
+  docDrafts       DocDraft[]
 
   @@index([status, updatedAt])
   @@index([partyId])
@@ -807,6 +809,11 @@ model DocDraft {
   status          DocDraftStatus @default(DRAFT)
   briefText       String         @default("")
   ocrText         String?
+  /// Optional linked supply／customer for prompt field injection (P2)
+  supplyOfferId   String?
+  customerLeadId  String?
+  /// Text snapshot injected at initial generate (parties／package／prices…)
+  linkedSnapshot  String?
   /// Latest body (mirrors newest version)
   bodyText        String         @default("")
   finalBodyText   String?
@@ -820,13 +827,17 @@ model DocDraft {
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
-  template  DocTemplate       @relation(fields: [templateId], references: [id])
-  createdBy User              @relation("DocDraftCreator", fields: [createdByUserId], references: [id])
-  versions  DocDraftVersion[]
+  template     DocTemplate       @relation(fields: [templateId], references: [id])
+  createdBy    User              @relation("DocDraftCreator", fields: [createdByUserId], references: [id])
+  supplyOffer  SupplyOffer?      @relation(fields: [supplyOfferId], references: [id], onDelete: SetNull)
+  customerLead CustomerLead?     @relation(fields: [customerLeadId], references: [id], onDelete: SetNull)
+  versions     DocDraftVersion[]
 
   @@index([createdByUserId, updatedAt])
   @@index([templateId, status])
   @@index([status, updatedAt])
+  @@index([supplyOfferId])
+  @@index([customerLeadId])
 }
 
 /// 草稿版本历史（初稿／改稿／定稿／手改）

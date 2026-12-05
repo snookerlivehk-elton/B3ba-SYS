@@ -67,7 +67,7 @@ export default async function DocumentsPage() {
   return (
     <ShellPage
       title="文件生成"
-      description="选种类 → 说明／可选 OCR → 初稿 → 多轮改稿 → 定稿／导出（文字模型槽）"
+      description="选种类 → 可选关联货／客 → 说明／OCR → 初稿 → 多轮改稿 → 定稿／导出（文字模型槽）"
     >
       <div style={{ display: "flex", gap: "0.5rem", marginBottom: "0.85rem" }}>
         <Link href="/documents/templates" className="btn-secondary" style={{ textAlign: "center" }}>

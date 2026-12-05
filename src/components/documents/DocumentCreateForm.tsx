@@ -1,13 +1,18 @@
 "use client";
 
-import { useActionState, useRef, useState, useTransition } from "react";
+import { useActionState, useCallback, useRef, useState, useTransition } from "react";
 import {
   createAndGenerateDocumentAction,
   ocrDocumentMediaAction,
   type DocumentActionState,
 } from "@/app/actions/documents";
+import {
+  searchDealCustomersAction,
+  searchDealSuppliesAction,
+} from "@/app/actions/dealSearch";
 import { prepareIntakeOcrFiles } from "@/lib/ocr/prepareIntakeOcrFiles";
 import { mergeOcrIntoPaste } from "@/lib/ocr/intakeMedia";
+import { DocLinkKeywordPicker } from "./DocLinkKeywordPicker";
 
 type TemplateOption = {
   id: string;
@@ -35,6 +40,15 @@ export function DocumentCreateForm({
   const [templateId, setTemplateId] = useState(templates[0]?.id || "");
   const [ocrPending, startOcr] = useTransition();
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const searchSupplies = useCallback(
+    (query: string) => searchDealSuppliesAction(query),
+    [],
+  );
+  const searchCustomers = useCallback(
+    (query: string) => searchDealCustomersAction(query),
+    [],
+  );
 
   const selected =
     templates.find((t) => t.id === templateId) || templates[0] || null;
@@ -120,6 +134,26 @@ export function DocumentCreateForm({
         />
       </label>
 
+      <div style={{ marginTop: "0.85rem" }}>
+        <DocLinkKeywordPicker
+          name="supplyOfferId"
+          label="关联货源（可选）"
+          search={searchSupplies}
+          placeholder="关键字搜索货源标题／品牌／型号／Party…"
+          emptyHint="可选。选定后货源字段（Party／套餐／地点／价格／付款／备注等）会注入初稿提示。"
+        />
+      </div>
+
+      <div style={{ marginTop: "0.65rem" }}>
+        <DocLinkKeywordPicker
+          name="customerLeadId"
+          label="关联客源（可选）"
+          search={searchCustomers}
+          placeholder="关键字搜索客源标题／公司／Party…"
+          emptyHint="可选。选定后客源字段会注入初稿提示。"
+        />
+      </div>
+
       <label className="field" style={{ marginTop: "0.85rem" }}>
         <span className="field__label">说明／brief</span>
         <textarea
@@ -128,7 +162,7 @@ export function DocumentCreateForm({
           rows={6}
           value={briefText}
           onChange={(e) => setBriefText(e.target.value)}
-          placeholder="粘贴需求、规格、对象、语气等"
+          placeholder="粘贴需求、规格、对象、语气等（可只选货／客）"
         />
       </label>
 
