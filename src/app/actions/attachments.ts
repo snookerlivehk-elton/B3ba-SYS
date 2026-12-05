@@ -18,7 +18,6 @@ import {
   planSpecPdfExportLog,
   planSpecTextConfirmLog,
 } from "@/lib/trading/updateLog";
-import { buildSpecBomPdf, buildSpecPdfFileName } from "@/lib/pdf/specBomPdf";
 import {
   ATTACHMENT_KIND_LABELS,
   CONTRACT_TEXT_ROLE_LABELS,
@@ -1106,6 +1105,11 @@ export async function generateSpecPdfAction(
     partyName = version.customerLead.party.name;
     subjectKindLabel = "客源";
   }
+
+  // Dynamic import keeps pdfkit out of the Turbopack graph for other actions.
+  const { buildSpecBomPdf, buildSpecPdfFileName } = await import(
+    "@/lib/pdf/specBomPdf"
+  );
 
   let pdfBytes: Buffer;
   try {
