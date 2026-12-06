@@ -7,7 +7,7 @@ export default async function HomePage() {
   return (
     <ShellPage
       title="工作台"
-      description="货源／客源／联络人／搜索／待办／设定。匹配不在一级导航。"
+      description="货源／客源／联络人／搜索／待办／文件生成／报表／设定。匹配不在一级导航。"
     >
       <ul style={{ margin: 0, paddingLeft: "1.1rem", lineHeight: 1.7 }}>
         <li>
