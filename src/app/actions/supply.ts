@@ -1,9 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireTradingContext } from "@/lib/auth/require";
+import { getTradingContext } from "@/lib/auth/session";
 import {
   PermissionError,
   assertCanEdit,
@@ -32,6 +33,10 @@ import {
 } from "@/lib/trading/updateLog";
 import { allocateNextRecordCode } from "@/lib/trading/recordCode";
 import { partyAssignBlockedMessage } from "@/lib/trading/partyDisabled";
+import {
+  summarizeSupplyForm,
+  traceSupplyCreate,
+} from "@/lib/trading/supplyCreateTrace";
 
 export type SupplyActionState = {
   error?: string;
@@ -55,16 +60,68 @@ export async function createSupplyAction(
   _prev: SupplyActionState,
   formData: FormData,
 ): Promise<SupplyActionState> {
-  const ctx = await requireTradingContext();
+  const requestId = crypto.randomUUID();
+  try {
+    return await runCreateSupply(requestId, formData);
+  } catch (error) {
+    unstable_rethrow(error);
+    await traceSupplyCreate({
+      requestId,
+      step: "exception",
+      message: error instanceof Error ? error.message : String(error),
+      name: error instanceof Error ? error.name : typeof error,
+    });
+    throw error;
+  }
+}
+
+async function runCreateSupply(
+  requestId: string,
+  formData: FormData,
+): Promise<SupplyActionState> {
+  const fields = summarizeSupplyForm(formData);
+  const ctx = await getTradingContext();
+  if (!ctx) {
+    await traceSupplyCreate({
+      requestId,
+      step: "rejected_unauthenticated",
+      fields,
+    });
+    redirect("/login");
+  }
+
+  await traceSupplyCreate({
+    requestId,
+    step: "entered",
+    userId: ctx.userId,
+    email: ctx.email,
+    canEdit: ctx.canEdit,
+    fields,
+  });
+
   try {
     assertCanEdit(ctx);
-  } catch (e) {
-    if (e instanceof PermissionError) return formError(e.message);
-    throw e;
+  } catch (error) {
+    if (error instanceof PermissionError) {
+      await traceSupplyCreate({
+        requestId,
+        step: "rejected_permission",
+        message: error.message,
+      });
+      return formError(error.message);
+    }
+    throw error;
   }
 
   const status = parseSupplyStatus(formData.get("status"));
-  if (!status) return formError("请选择状态：在售／热门／已售／封存");
+  if (!status) {
+    await traceSupplyCreate({
+      requestId,
+      step: "rejected_status",
+      rawStatus: formData.get("status"),
+    });
+    return formError("请选择状态：在售／热门／已售／封存");
+  }
 
   const values = supplyValuesFromFormData(formData, status);
   values.title = buildAutoTitle({
@@ -78,14 +135,49 @@ export async function createSupplyAction(
     currency: values.currency,
   });
 
-  if (!values.partyId) return formError("请选择联络人");
+  await traceSupplyCreate({
+    requestId,
+    step: "parsed",
+    status: values.status,
+    partyId: values.partyId,
+    packageTag: values.packageTag,
+    title: values.title,
+    tradeLocations: values.tradeLocations,
+    brand: values.brand,
+    model: values.model,
+    quantityAvailable: values.quantityAvailable,
+    moq: values.moq,
+    currency: values.currency,
+    visibleOnDefaultList: values.status === "CURRENT" || values.status === "HOT",
+  });
+
+  if (!values.partyId) {
+    await traceSupplyCreate({ requestId, step: "rejected_party_missing" });
+    return formError("请选择联络人");
+  }
 
   const party = await prisma.party.findUnique({ where: { id: values.partyId } });
-  if (!party) return formError("找不到所选 Party");
+  if (!party) {
+    await traceSupplyCreate({
+      requestId,
+      step: "rejected_party_not_found",
+      partyId: values.partyId,
+    });
+    return formError("找不到所选 Party");
+  }
   const createPartyBlocked = partyAssignBlockedMessage(party, {
     selectedPartyId: values.partyId,
   });
-  if (createPartyBlocked) return formError(createPartyBlocked);
+  if (createPartyBlocked) {
+    await traceSupplyCreate({
+      requestId,
+      step: "rejected_party_blocked",
+      partyId: party.id,
+      partyName: party.name,
+      message: createPartyBlocked,
+    });
+    return formError(createPartyBlocked);
+  }
 
   const gate = evaluateSaveGate({
     packageTag: values.packageTag,
@@ -106,6 +198,13 @@ export async function createSupplyAction(
   });
 
   if (!gate.canSave) {
+    await traceSupplyCreate({
+      requestId,
+      step: "rejected_gate",
+      hardFailures: gate.hardFailures,
+      hardMessages: gate.hardMessages,
+      missingFields: gate.missingFields,
+    });
     return formError(gate.hardMessages.join("；"), {
       gateMessages: gate.hardMessages,
       softMissing: gate.missingFields,
@@ -115,6 +214,14 @@ export async function createSupplyAction(
   const actor = actorDisplayName(ctx);
   const pkg = primaryPackageFromOffer(values);
   const createPackage = packageHasOfferPricing(values);
+
+  await traceSupplyCreate({
+    requestId,
+    step: "db_writing",
+    partyId: party.id,
+    partyName: party.name,
+    createPackage,
+  });
 
   const offer = await prisma.$transaction(async (tx) => {
     const recordCode = await allocateNextRecordCode("supply", tx);
@@ -175,7 +282,23 @@ export async function createSupplyAction(
     return created;
   });
 
+  await traceSupplyCreate({
+    requestId,
+    step: "db_committed",
+    supplyId: offer.id,
+    recordCode: offer.recordCode,
+    status: offer.status,
+    title: offer.title,
+    visibleOnDefaultList: offer.status === "CURRENT" || offer.status === "HOT",
+  });
+
   revalidatePath("/supplies");
+  revalidatePath(`/supplies/${offer.id}`);
+  await traceSupplyCreate({
+    requestId,
+    step: "redirect",
+    to: `/supplies/${offer.id}`,
+  });
   redirect(`/supplies/${offer.id}`);
 }
 

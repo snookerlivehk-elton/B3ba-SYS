@@ -11,6 +11,7 @@ import {
 } from "@/lib/trading/activeStatusFilter";
 import { canEditRecords } from "@/lib/trading/permissions";
 import { SUPPLY_STATUS_LABELS } from "@/lib/trading/statusLabels";
+import { traceSupplyCreate } from "@/lib/trading/supplyCreateTrace";
 
 export default async function SuppliesPage({
   searchParams,
@@ -42,6 +43,20 @@ export default async function SuppliesPage({
 
   const hot = offers.filter((o) => o.status === "HOT");
   const newest = offers;
+
+  await traceSupplyCreate({
+    requestId: crypto.randomUUID(),
+    step: "list_render",
+    userId: ctx.userId,
+    email: ctx.email,
+    includeArchivedSold,
+    shown: offers.map((offer) => ({
+      recordCode: offer.recordCode,
+      status: offer.status,
+      title: offer.title,
+    })),
+    hiddenSoldClosed: hiddenCount,
+  });
 
   return (
     <ShellPage
