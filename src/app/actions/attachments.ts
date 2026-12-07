@@ -48,11 +48,30 @@ import {
   emptyOcrDraftMessage,
   validateOcrPipelineInput,
 } from "@/lib/ocr/pipelineInput";
+import { validateDualCompareInput } from "@/lib/ocr/dualCompareInput";
 import { proofreadContractText } from "@/lib/ai/proofread";
 import { extractSpecBom } from "@/lib/ai/specExtract";
 import { summarizeContractDiff } from "@/lib/ai/contractDiffSummary";
 import { summarizeDiff } from "@/lib/trading/textDiff";
 import type { DiffExplanation } from "@/lib/trading/contractDiffExplain";
+
+export type DualComparePreview = {
+  originalText: string;
+  signedText: string;
+  originalOcrRaw: string | null;
+  signedOcrRaw: string | null;
+  originalAttachmentId: string | null;
+  signedAttachmentId: string | null;
+  originalMetaJson: string;
+  signedMetaJson: string;
+  explanation: DiffExplanation;
+  diff: {
+    addedLines: number;
+    deletedLines: number;
+    hasChanges: boolean;
+    chunks: Array<{ op: "equal" | "add" | "del"; text: string }>;
+  };
+};
 
 export type AttachmentActionState = {
   error?: string;
@@ -71,6 +90,8 @@ export type AttachmentActionState = {
     explanation?: DiffExplanation;
   };
   explanation?: DiffExplanation;
+  /** P2 dual-file compare: soft preview before confirm/persist */
+  dualPreview?: DualComparePreview;
 };
 
 function actorDisplayName(ctx: { name: string | null; email: string }): string {
@@ -957,6 +978,480 @@ export async function explainContractDiffAction(
       chunks: summary.chunks,
       explanation,
     },
+  };
+}
+
+type DualSideExtracted = {
+  text: string;
+  ocrRaw: string | null;
+  attachmentId: string | null;
+  meta: Prisma.InputJsonValue;
+};
+
+function formFileOrNull(raw: FormDataEntryValue | null): File | null {
+  if (!(raw instanceof File) || raw.size === 0) return null;
+  return raw;
+}
+
+async function persistUploadedAttachment(args: {
+  subjectType: ContractSubjectType;
+  subjectId: string;
+  kind: AttachmentKind;
+  file: File;
+  bytes: Buffer;
+  mimeType: string;
+  userId: string;
+  actor: string;
+}): Promise<{ id: string }> {
+  const storage = getObjectStorage();
+  const key = buildStorageKey({
+    subjectType: args.subjectType,
+    subjectId: args.subjectId,
+    fileName: args.file.name || "upload.bin",
+  });
+  const uploaded = await storage.upload({
+    key,
+    body: args.bytes,
+    contentType: args.mimeType || undefined,
+  });
+  const kindLabel = ATTACHMENT_KIND_LABELS[args.kind];
+
+  return prisma.$transaction(async (tx) => {
+    const timeline = await appendUpdateLog(
+      planAttachmentUploadLog({
+        subjectType: args.subjectType,
+        supplyOfferId:
+          args.subjectType === "SUPPLY_OFFER" ? args.subjectId : undefined,
+        customerLeadId:
+          args.subjectType === "CUSTOMER_LEAD" ? args.subjectId : undefined,
+        actorUserId: args.userId,
+        actorDisplayName: args.actor,
+        fileName: args.file.name,
+        kindLabel,
+        attachmentId: "pending",
+      }),
+      tx,
+    );
+
+    const row = await tx.tradingAttachment.create({
+      data: {
+        timelineId: timeline.id,
+        supplyOfferId:
+          args.subjectType === "SUPPLY_OFFER" ? args.subjectId : null,
+        customerLeadId:
+          args.subjectType === "CUSTOMER_LEAD" ? args.subjectId : null,
+        kind: args.kind,
+        displayTitle: null,
+        storageKey: uploaded.key,
+        fileUrl: uploaded.url,
+        fileName: args.file.name || "upload.bin",
+        mimeType: args.mimeType,
+        sizeBytes: args.file.size,
+        uploadedById: args.userId,
+      },
+    });
+
+    await tx.tradingTimelineEntry.update({
+      where: { id: timeline.id },
+      data: {
+        diff: {
+          action: "upload",
+          attachmentId: row.id,
+          fileName: row.fileName,
+          kindLabel,
+          displayTitle: null,
+          changedBy: args.actor,
+          via: "dual-compare",
+        },
+      },
+    });
+
+    return { id: row.id };
+  });
+}
+
+async function extractDualCompareSide(args: {
+  role: ContractTextRole;
+  subjectType: ContractSubjectType;
+  subjectId: string;
+  file: File | null;
+  attachmentId: string | null;
+  pasteText: string;
+  userId: string;
+  actor: string;
+}): Promise<{ ok: true; value: DualSideExtracted } | { ok: false; error: string }> {
+  const roleLabel = CONTRACT_TEXT_ROLE_LABELS[args.role];
+  const kind: AttachmentKind =
+    args.role === "ORIGINAL" ? "ORIGINAL" : "SIGNED";
+  let bytes: Buffer | null = null;
+  let mimeType: string | null = null;
+  let fileName: string | null = null;
+  let attachmentId = args.attachmentId;
+
+  if (args.file) {
+    if (args.file.size > MAX_ATTACHMENT_BYTES) {
+      return { ok: false, error: `${roleLabel}档案过大（上限 10MB）` };
+    }
+    const resolved = resolveAllowedAttachmentMime({
+      mime: args.file.type || null,
+      fileName: args.file.name || null,
+    });
+    if (!resolved) {
+      return {
+        ok: false,
+        error: `${roleLabel}不支持的档案类型（请上传 PDF／图片／文件）`,
+      };
+    }
+    bytes = Buffer.from(await args.file.arrayBuffer());
+    mimeType = resolved;
+    fileName = args.file.name || "upload.bin";
+    const saved = await persistUploadedAttachment({
+      subjectType: args.subjectType,
+      subjectId: args.subjectId,
+      kind,
+      file: args.file,
+      bytes,
+      mimeType: resolved,
+      userId: args.userId,
+      actor: args.actor,
+    });
+    attachmentId = saved.id;
+  } else if (attachmentId) {
+    const att = await prisma.tradingAttachment.findFirst({
+      where: {
+        id: attachmentId,
+        deletedAt: null,
+        ...(args.subjectType === "SUPPLY_OFFER"
+          ? { supplyOfferId: args.subjectId }
+          : { customerLeadId: args.subjectId }),
+      },
+    });
+    if (!att) {
+      return { ok: false, error: `找不到${roleLabel}附件` };
+    }
+    mimeType = att.mimeType;
+    fileName = att.fileName;
+    if (att.storageKey) {
+      const storage = getObjectStorage();
+      if (storage instanceof LocalObjectStorage) {
+        bytes = await storage.read(att.storageKey);
+      }
+    }
+  }
+
+  const ocr = await getOcrProvider().extract({
+    bytes,
+    mimeType,
+    fileName,
+    hintText: args.pasteText,
+    purpose: "contract",
+  });
+
+  const proof = await proofreadContractText({
+    rawText: ocr.text || args.pasteText,
+    roleLabel,
+  });
+
+  const text = proof.text || args.pasteText || ocr.text || "";
+  if (!text.trim()) {
+    return {
+      ok: false,
+      error: emptyOcrDraftMessage({
+        kind: "contract",
+        attachmentId: attachmentId || (args.file ? "file" : null),
+      }).replace("请贴上合约内容后重试", `请为${roleLabel}贴上文字后重试`),
+    };
+  }
+
+  const meta: Prisma.InputJsonValue = {
+    uncertainSpans: proof.uncertainSpans,
+    notes: [...(ocr.note ? [ocr.note] : []), ...proof.notes],
+    ocrProvider: ocr.provider,
+    ocrDegraded: ocr.degraded,
+    proofreadSkipped: proof.skipped,
+    proofreadSkipReason: proof.skipReason ?? null,
+    model: proof.model,
+    via: "dual-compare",
+  };
+
+  return {
+    ok: true,
+    value: {
+      text,
+      ocrRaw: ocr.text || args.pasteText || null,
+      attachmentId,
+      meta,
+    },
+  };
+}
+
+/**
+ * P2: upload／pick A＋B → OCR／extract → P1 severity annotate preview.
+ * Soft: does NOT write ContractTextVersion until confirmDualFileContractCompareAction.
+ * New files are persisted as ORIGINAL／SIGNED attachments (data plane).
+ */
+export async function dualFileContractCompareAction(
+  _prev: AttachmentActionState,
+  formData: FormData,
+): Promise<AttachmentActionState> {
+  const ctx = await requireTradingContext();
+  try {
+    assertCanEdit(ctx);
+  } catch (e) {
+    if (e instanceof PermissionError) return formError(e.message);
+    throw e;
+  }
+
+  const subjectType = parseSubjectType(formData.get("subjectType"));
+  const subjectId = String(formData.get("subjectId") || "").trim();
+  if (!subjectType || !subjectId) return formError("缺少主体");
+  if (!(await assertSubjectExists(subjectType, subjectId))) {
+    return formError("找不到货源／客源");
+  }
+
+  const fileA = formFileOrNull(formData.get("fileA"));
+  const fileB = formFileOrNull(formData.get("fileB"));
+  const attachmentIdA =
+    String(formData.get("attachmentIdA") || "").trim() || null;
+  const attachmentIdB =
+    String(formData.get("attachmentIdB") || "").trim() || null;
+  const pasteTextA = String(formData.get("pasteTextA") || "");
+  const pasteTextB = String(formData.get("pasteTextB") || "");
+
+  const inputError = validateDualCompareInput({
+    sideA: {
+      pasteText: pasteTextA,
+      attachmentId: attachmentIdA,
+      hasFile: Boolean(fileA),
+    },
+    sideB: {
+      pasteText: pasteTextB,
+      attachmentId: attachmentIdB,
+      hasFile: Boolean(fileB),
+    },
+  });
+  if (inputError) return formError(inputError);
+
+  const actor = actorDisplayName(ctx);
+
+  const sideA = await extractDualCompareSide({
+    role: "ORIGINAL",
+    subjectType,
+    subjectId,
+    file: fileA,
+    attachmentId: attachmentIdA,
+    pasteText: pasteTextA,
+    userId: ctx.userId,
+    actor,
+  });
+  if (!sideA.ok) return formError(sideA.error);
+
+  const sideB = await extractDualCompareSide({
+    role: "SIGNED",
+    subjectType,
+    subjectId,
+    file: fileB,
+    attachmentId: attachmentIdB,
+    pasteText: pasteTextB,
+    userId: ctx.userId,
+    actor,
+  });
+  if (!sideB.ok) return formError(sideB.error);
+
+  const originalText = sideA.value.text;
+  const signedText = sideB.value.text;
+  const summary = summarizeDiff(originalText, signedText);
+  const explanation = await summarizeContractDiff({
+    original: originalText,
+    signed: signedText,
+  });
+
+  // Preview only — no ContractTextVersion, no compare log until user confirms write.
+  if (fileA || fileB) {
+    revalidateSubjectPaths(subjectType, subjectId);
+  }
+
+  return {
+    ok: true,
+    message: summary.hasChanges
+      ? `预览比对完成：冲突／差异已标注（尚未写入确认文字）`
+      : "预览比对完成：无文字差异（尚未写入确认文字）",
+    explanation,
+    dualPreview: {
+      originalText,
+      signedText,
+      originalOcrRaw: sideA.value.ocrRaw,
+      signedOcrRaw: sideB.value.ocrRaw,
+      originalAttachmentId: sideA.value.attachmentId,
+      signedAttachmentId: sideB.value.attachmentId,
+      originalMetaJson: JSON.stringify(sideA.value.meta),
+      signedMetaJson: JSON.stringify(sideB.value.meta),
+      explanation,
+      diff: {
+        addedLines: summary.addedLines,
+        deletedLines: summary.deletedLines,
+        hasChanges: summary.hasChanges,
+        chunks: summary.chunks,
+      },
+    },
+    diff: {
+      addedLines: summary.addedLines,
+      deletedLines: summary.deletedLines,
+      hasChanges: summary.hasChanges,
+      chunks: summary.chunks,
+      explanation,
+    },
+  };
+}
+
+/**
+ * P2: after preview, user confirms → write CONFIRMED ORIGINAL＋SIGNED.
+ * Honors OCR confirm lock: never auto-called from OCR／compare preview.
+ */
+export async function confirmDualFileContractCompareAction(
+  _prev: AttachmentActionState,
+  formData: FormData,
+): Promise<AttachmentActionState> {
+  const ctx = await requireTradingContext();
+  try {
+    assertCanEdit(ctx);
+  } catch (e) {
+    if (e instanceof PermissionError) return formError(e.message);
+    throw e;
+  }
+
+  const subjectType = parseSubjectType(formData.get("subjectType"));
+  const subjectId = String(formData.get("subjectId") || "").trim();
+  const originalText = String(formData.get("originalText") || "");
+  const signedText = String(formData.get("signedText") || "");
+  const originalOcrRaw =
+    String(formData.get("originalOcrRaw") || "").trim() || null;
+  const signedOcrRaw =
+    String(formData.get("signedOcrRaw") || "").trim() || null;
+  const originalAttachmentId =
+    String(formData.get("originalAttachmentId") || "").trim() || null;
+  const signedAttachmentId =
+    String(formData.get("signedAttachmentId") || "").trim() || null;
+
+  let originalMeta: Prisma.InputJsonValue = {
+    notes: ["双文件一键比对确认"],
+    via: "dual-compare",
+  };
+  let signedMeta: Prisma.InputJsonValue = {
+    notes: ["双文件一键比对确认"],
+    via: "dual-compare",
+  };
+  try {
+    const raw = String(formData.get("originalMetaJson") || "").trim();
+    if (raw) originalMeta = JSON.parse(raw) as Prisma.InputJsonValue;
+  } catch {
+    // keep default
+  }
+  try {
+    const raw = String(formData.get("signedMetaJson") || "").trim();
+    if (raw) signedMeta = JSON.parse(raw) as Prisma.InputJsonValue;
+  } catch {
+    // keep default
+  }
+
+  if (!subjectType || !subjectId) return formError("缺少主体");
+  if (!originalText.trim() || !signedText.trim()) {
+    return formError("确认前缺少原文或签回文字（请先完成预览比对）");
+  }
+  if (!(await assertSubjectExists(subjectType, subjectId))) {
+    return formError("找不到货源／客源");
+  }
+
+  const actor = actorDisplayName(ctx);
+  const summary = summarizeDiff(originalText, signedText);
+
+  await prisma.$transaction(async (tx) => {
+    for (const side of [
+      {
+        role: "ORIGINAL" as ContractTextRole,
+        bodyText: originalText,
+        ocrRaw: originalOcrRaw,
+        meta: originalMeta,
+        sourceAttachmentId: originalAttachmentId,
+      },
+      {
+        role: "SIGNED" as ContractTextRole,
+        bodyText: signedText,
+        ocrRaw: signedOcrRaw,
+        meta: signedMeta,
+        sourceAttachmentId: signedAttachmentId,
+      },
+    ]) {
+      const previous = await tx.contractTextVersion.findFirst({
+        where: {
+          status: "CONFIRMED",
+          role: side.role,
+          ...(subjectType === "SUPPLY_OFFER"
+            ? { supplyOfferId: subjectId }
+            : { customerLeadId: subjectId }),
+        },
+      });
+      if (previous) {
+        await tx.contractTextVersion.update({
+          where: { id: previous.id },
+          data: { status: "SUPERSEDED" },
+        });
+      }
+
+      const row = await tx.contractTextVersion.create({
+        data: {
+          subjectType,
+          supplyOfferId: subjectType === "SUPPLY_OFFER" ? subjectId : null,
+          customerLeadId: subjectType === "CUSTOMER_LEAD" ? subjectId : null,
+          role: side.role,
+          status: "CONFIRMED",
+          bodyText: side.bodyText,
+          ocrRaw: side.ocrRaw,
+          aiProofreadMeta: side.meta,
+          sourceAttachmentId: side.sourceAttachmentId,
+          confirmedAt: new Date(),
+          confirmedById: ctx.userId,
+          createdById: ctx.userId,
+        },
+      });
+
+      await appendUpdateLog(
+        planContractTextConfirmLog({
+          subjectType,
+          supplyOfferId:
+            subjectType === "SUPPLY_OFFER" ? subjectId : undefined,
+          customerLeadId:
+            subjectType === "CUSTOMER_LEAD" ? subjectId : undefined,
+          actorUserId: ctx.userId,
+          actorDisplayName: actor,
+          roleLabel: CONTRACT_TEXT_ROLE_LABELS[side.role],
+          versionId: row.id,
+          supersededId: previous?.id,
+        }),
+        tx,
+      );
+    }
+
+    await appendUpdateLog(
+      planContractCompareLog({
+        subjectType,
+        supplyOfferId: subjectType === "SUPPLY_OFFER" ? subjectId : undefined,
+        customerLeadId:
+          subjectType === "CUSTOMER_LEAD" ? subjectId : undefined,
+        actorUserId: ctx.userId,
+        actorDisplayName: actor,
+        addedLines: summary.addedLines,
+        deletedLines: summary.deletedLines,
+        hasChanges: summary.hasChanges,
+      }),
+      tx,
+    );
+  });
+
+  revalidateSubjectPaths(subjectType, subjectId);
+  return {
+    ok: true,
+    message: "已写入并确认原文与签回（不会被 OCR／AI 自动覆盖）",
   };
 }
 
