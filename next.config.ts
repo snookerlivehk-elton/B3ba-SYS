@@ -12,6 +12,13 @@ const nextConfig: NextConfig = {
       "./node_modules/pdfkit/js/data/**",
     ],
   },
+  // /compare dual PDF／image OCR posts base64 page rasters in the Server Action
+  // body (default 1MB). Keep in sync with src/lib/ocr/serverActionBodyLimit.ts.
+  experimental: {
+    serverActions: {
+      bodySizeLimit: "20mb",
+    },
+  },
 };
 
 export default nextConfig;
