@@ -49,6 +49,10 @@ import {
   validateOcrPipelineInput,
 } from "@/lib/ocr/pipelineInput";
 import { validateDualCompareInput } from "@/lib/ocr/dualCompareInput";
+import {
+  decodeIntakeOcrImages,
+  type IntakeOcrImageInput,
+} from "@/lib/ocr/intakeMedia";
 import { proofreadContractText } from "@/lib/ai/proofread";
 import { extractSpecBom } from "@/lib/ai/specExtract";
 import { summarizeContractDiff } from "@/lib/ai/contractDiffSummary";
@@ -1159,7 +1163,9 @@ async function extractDualCompareSide(args: {
       error: emptyOcrDraftMessage({
         kind: "contract",
         attachmentId: attachmentId || (args.file ? "file" : null),
-      }).replace("请贴上合约内容后重试", `请为${roleLabel}贴上文字后重试`),
+        ocrNote: ocr.note,
+        roleLabel,
+      }),
     };
   }
 
@@ -1185,67 +1191,95 @@ async function extractDualCompareSide(args: {
   };
 }
 
+function parseImagesJsonField(
+  raw: FormDataEntryValue | null,
+): { ok: true; images: IntakeOcrImageInput[] } | { ok: false; error: string } {
+  const s = String(raw || "").trim();
+  if (!s) return { ok: true, images: [] };
+  try {
+    const parsed = JSON.parse(s) as unknown;
+    if (!Array.isArray(parsed)) {
+      return { ok: false, error: "图片资料格式无效" };
+    }
+    const images: IntakeOcrImageInput[] = [];
+    for (const item of parsed) {
+      if (!item || typeof item !== "object") continue;
+      const row = item as { mimeType?: unknown; base64?: unknown };
+      images.push({
+        mimeType: String(row.mimeType || ""),
+        base64: String(row.base64 || ""),
+      });
+    }
+    return { ok: true, images };
+  } catch {
+    return { ok: false, error: "图片资料解析失败" };
+  }
+}
+
 /**
- * Standalone dual compare (主导航「文件比對」): file／paste only → OCR／extract →
- * P1 severity annotate preview. Not tied to a supply／customer record.
- * Does not persist attachments or ContractTextVersion (link-to-record later).
+ * Standalone dual compare (主导航「文件比對」): client-rasterized images／
+ * paste → OCR／extract → P1 severity annotate preview. Not tied to a
+ * supply／customer record. Does not persist attachments or ContractTextVersion.
  */
 async function extractStandaloneDualCompareSide(args: {
   role: ContractTextRole;
-  file: File | null;
   pasteText: string;
+  images: IntakeOcrImageInput[];
+  prepNotes?: string[];
 }): Promise<{ ok: true; value: DualSideExtracted } | { ok: false; error: string }> {
   const roleLabel = CONTRACT_TEXT_ROLE_LABELS[args.role];
-  let bytes: Buffer | null = null;
-  let mimeType: string | null = null;
-  let fileName: string | null = null;
+  const pasteText = args.pasteText.trim();
+  const prepNotes = args.prepNotes || [];
+  let ocrImages: Array<{ mimeType: string; bytes: Buffer }> = [];
 
-  if (args.file) {
-    if (args.file.size > MAX_ATTACHMENT_BYTES) {
-      return { ok: false, error: `${roleLabel}档案过大（上限 10MB）` };
+  if (args.images.length > 0) {
+    const decoded = decodeIntakeOcrImages(args.images);
+    if (!decoded.ok) {
+      return { ok: false, error: `${roleLabel}：${decoded.error}` };
     }
-    const resolved = resolveAllowedAttachmentMime({
-      mime: args.file.type || null,
-      fileName: args.file.name || null,
-    });
-    if (!resolved) {
-      return {
-        ok: false,
-        error: `${roleLabel}不支持的档案类型（请上传 PDF／图片／文件）`,
-      };
-    }
-    bytes = Buffer.from(await args.file.arrayBuffer());
-    mimeType = resolved;
-    fileName = args.file.name || "upload.bin";
+    ocrImages = decoded.images;
+    prepNotes.push(...decoded.notes);
+  }
+
+  const hadMedia = ocrImages.length > 0 || Boolean(pasteText);
+  if (!hadMedia) {
+    return {
+      ok: false,
+      error: `请为${roleLabel}上传图片／PDF 或贴上文字`,
+    };
   }
 
   const ocr = await getOcrProvider().extract({
-    bytes,
-    mimeType,
-    fileName,
-    hintText: args.pasteText,
+    images: ocrImages,
+    hintText: pasteText,
     purpose: "contract",
   });
 
   const proof = await proofreadContractText({
-    rawText: ocr.text || args.pasteText,
+    rawText: ocr.text || pasteText,
     roleLabel,
   });
 
-  const text = proof.text || args.pasteText || ocr.text || "";
+  const text = proof.text || pasteText || ocr.text || "";
   if (!text.trim()) {
     return {
       ok: false,
       error: emptyOcrDraftMessage({
         kind: "contract",
-        attachmentId: args.file ? "file" : null,
-      }).replace("请贴上合约内容后重试", `请为${roleLabel}贴上文字后重试`),
+        attachmentId: ocrImages.length > 0 ? "file" : null,
+        ocrNote: ocr.note,
+        roleLabel,
+      }),
     };
   }
 
   const meta: Prisma.InputJsonValue = {
     uncertainSpans: proof.uncertainSpans,
-    notes: [...(ocr.note ? [ocr.note] : []), ...proof.notes],
+    notes: [
+      ...prepNotes,
+      ...(ocr.note ? [ocr.note] : []),
+      ...proof.notes,
+    ],
     ocrProvider: ocr.provider,
     ocrDegraded: ocr.degraded,
     proofreadSkipped: proof.skipped,
@@ -1258,7 +1292,7 @@ async function extractStandaloneDualCompareSide(args: {
     ok: true,
     value: {
       text,
-      ocrRaw: ocr.text || args.pasteText || null,
+      ocrRaw: ocr.text || pasteText || null,
       attachmentId: null,
       meta,
     },
@@ -1277,37 +1311,41 @@ export async function standaloneDualFileContractCompareAction(
     throw e;
   }
 
-  const fileA = formFileOrNull(formData.get("fileA"));
-  const fileB = formFileOrNull(formData.get("fileB"));
   const pasteTextA = String(formData.get("pasteTextA") || "");
   const pasteTextB = String(formData.get("pasteTextB") || "");
+  const imagesAParsed = parseImagesJsonField(formData.get("imagesJsonA"));
+  if (!imagesAParsed.ok) return formError(`原文：${imagesAParsed.error}`);
+  const imagesBParsed = parseImagesJsonField(formData.get("imagesJsonB"));
+  if (!imagesBParsed.ok) return formError(`签回：${imagesBParsed.error}`);
 
   const inputError = validateDualCompareInput({
     mode: "standalone",
     sideA: {
       pasteText: pasteTextA,
       attachmentId: null,
-      hasFile: Boolean(fileA),
+      hasFile: false,
+      hasImages: imagesAParsed.images.length > 0,
     },
     sideB: {
       pasteText: pasteTextB,
       attachmentId: null,
-      hasFile: Boolean(fileB),
+      hasFile: false,
+      hasImages: imagesBParsed.images.length > 0,
     },
   });
   if (inputError) return formError(inputError);
 
   const sideA = await extractStandaloneDualCompareSide({
     role: "ORIGINAL",
-    file: fileA,
     pasteText: pasteTextA,
+    images: imagesAParsed.images,
   });
   if (!sideA.ok) return formError(sideA.error);
 
   const sideB = await extractStandaloneDualCompareSide({
     role: "SIGNED",
-    file: fileB,
     pasteText: pasteTextB,
+    images: imagesBParsed.images,
   });
   if (!sideB.ok) return formError(sideB.error);
 

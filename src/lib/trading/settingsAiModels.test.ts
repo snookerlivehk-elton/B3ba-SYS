@@ -104,6 +104,13 @@ describe("resolve / describe slots", () => {
       source: "default",
     });
   });
+
+  it("does not fall vision back to AI_MODEL_DEFAULT", () => {
+    stashEnv();
+    process.env.AI_MODEL_DEFAULT = "env/text-only-chat";
+    expect(resolveVisionModelSlot(null)).toBe(OPENROUTER_DEEPSEEK_VISION);
+    expect(describeVisionModelSlot(null).source).toBe("default");
+  });
 });
 
 describe("aiModelSourceLabel", () => {

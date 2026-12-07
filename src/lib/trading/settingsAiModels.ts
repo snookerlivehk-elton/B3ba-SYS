@@ -1,9 +1,12 @@
 import {
   OPENROUTER_DEEPSEEK_CHAT,
   OPENROUTER_DEEPSEEK_VISION,
+  looksLikeTextOnlyVisionModel,
   resolveChatModel,
   resolveVisionModel,
 } from "@/lib/ai/models";
+
+export { looksLikeTextOnlyVisionModel };
 
 /** SystemConfig keys for OpenRouter model slots (no API keys). */
 export const AI_TEXT_MODEL_KEY = "ai.model.text";
@@ -78,9 +81,12 @@ export function textModelEnvCandidates(): Array<string | undefined> {
   ];
 }
 
-/** Env candidates for the vision slot (image OCR). */
+/**
+ * Env candidates for the vision slot (image OCR).
+ * Do not fall back to AI_MODEL_DEFAULT — that slot is often a text-only chat model.
+ */
 export function visionModelEnvCandidates(): Array<string | undefined> {
-  return [process.env.AI_MODEL_VISION, process.env.AI_MODEL_DEFAULT];
+  return [process.env.AI_MODEL_VISION];
 }
 
 export function describeTextModelSlot(
@@ -114,7 +120,7 @@ export function describeVisionModelSlot(
   if (db) {
     return { model: db, source: "db", dbValue: db };
   }
-  const env = firstEnv("AI_MODEL_VISION", "AI_MODEL_DEFAULT");
+  const env = firstEnv("AI_MODEL_VISION");
   if (env) {
     return { model: env, source: "env", dbValue: null };
   }

@@ -50,9 +50,18 @@ export function emptyOcrDraftMessage(args: {
   kind: OcrPipelineKind;
   attachmentId: string | null;
   visionReady?: boolean;
+  /** Provider note (PDF not rasterized, HTTP error, text-only model, …). */
+  ocrNote?: string | null;
+  roleLabel?: string;
 }): string {
   const hasAttachment = Boolean(args.attachmentId?.trim());
   const visionReady = args.visionReady ?? visionOcrConfigured();
+  const note = args.ocrNote?.trim() || "";
+  const pasteHint = args.roleLabel
+    ? `请为${args.roleLabel}贴上文字后重试`
+    : args.kind === "spec"
+      ? "请贴上规格／BOM 内容后重试"
+      : "请贴上合约内容后重试";
 
   if (hasAttachment && !visionReady) {
     return args.kind === "spec"
@@ -61,9 +70,16 @@ export function emptyOcrDraftMessage(args: {
   }
 
   if (hasAttachment) {
+    if (note) {
+      return `未能从附件识别文字：${note}。${pasteHint}，或确认附件为可读图片／已渲染的 PDF 页且 Vision 模型可接受图片`;
+    }
     return args.kind === "spec"
       ? "未能从附件识别文字：请贴上规格／BOM 内容后重试，或确认附件为可读图片且 Vision 模型可用"
       : "未能从附件识别文字：请贴上合约内容后重试，或确认附件为可读图片且 Vision 模型可用";
+  }
+
+  if (note) {
+    return `未能取得文字：${note}`;
   }
 
   return args.kind === "spec"

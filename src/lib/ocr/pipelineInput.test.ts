@@ -92,4 +92,16 @@ describe("emptyOcrDraftMessage", () => {
       }),
     ).toMatch(/贴上合约/);
   });
+
+  it("surfaces provider note and role label", () => {
+    const msg = emptyOcrDraftMessage({
+      kind: "contract",
+      attachmentId: "file",
+      visionReady: true,
+      ocrNote: "PDF 未转成页图",
+      roleLabel: "合约原文",
+    });
+    expect(msg).toMatch(/PDF 未转成页图/);
+    expect(msg).toMatch(/合约原文/);
+  });
 });

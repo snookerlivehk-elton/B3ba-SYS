@@ -1,10 +1,17 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import {
+  useActionState,
+  useEffect,
+  useState,
+  useTransition,
+  type FormEvent,
+} from "react";
 import {
   standaloneDualFileContractCompareAction,
   type AttachmentActionState,
 } from "@/app/actions/attachments";
+import { prepareDualCompareSideFile } from "@/lib/ocr/prepareDualCompareSide";
 import { ContractDiffView } from "./ContractDiffView";
 
 const initial: AttachmentActionState = {};
@@ -12,6 +19,7 @@ const initial: AttachmentActionState = {};
 /**
  * Primary dual-file compare UI (主导航「文件比對」).
  * Preview-only; not tied to a supply／customer record.
+ * PDF／图片在浏览器先转成页图再送 Vision OCR（与 AI 填表／文件生成一致）。
  */
 export function ContractDualComparePanel({ canEdit }: { canEdit: boolean }) {
   const [compareState, compareAction, comparePending] = useActionState(
@@ -19,8 +27,12 @@ export function ContractDualComparePanel({ canEdit }: { canEdit: boolean }) {
     initial,
   );
   const [previewDismissed, setPreviewDismissed] = useState(false);
+  const [prepError, setPrepError] = useState<string | null>(null);
+  const [prepPending, setPrepPending] = useState(false);
+  const [, startCompare] = useTransition();
   const preview = compareState.dualPreview;
   const showPreview = Boolean(preview) && !previewDismissed;
+  const busy = comparePending || prepPending;
 
   useEffect(() => {
     if (compareState.dualPreview) setPreviewDismissed(false);
@@ -34,13 +46,55 @@ export function ContractDualComparePanel({ canEdit }: { canEdit: boolean }) {
     );
   }
 
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    setPrepError(null);
+    setPrepPending(true);
+    try {
+      const fdIn = new FormData(form);
+      const fileA = fdIn.get("fileA");
+      const fileB = fdIn.get("fileB");
+      const pasteA = String(fdIn.get("pasteTextA") || "");
+      const pasteB = String(fdIn.get("pasteTextB") || "");
+
+      const sideA = await prepareDualCompareSideFile(
+        fileA instanceof File && fileA.size > 0 ? fileA : null,
+      );
+      const sideB = await prepareDualCompareSideFile(
+        fileB instanceof File && fileB.size > 0 ? fileB : null,
+      );
+
+      const mergedPasteA = [pasteA.trim(), sideA.pasteFromFile]
+        .filter(Boolean)
+        .join("\n\n");
+      const mergedPasteB = [pasteB.trim(), sideB.pasteFromFile]
+        .filter(Boolean)
+        .join("\n\n");
+
+      const out = new FormData();
+      out.set("pasteTextA", mergedPasteA);
+      out.set("pasteTextB", mergedPasteB);
+      out.set("imagesJsonA", JSON.stringify(sideA.images));
+      out.set("imagesJsonB", JSON.stringify(sideB.images));
+
+      startCompare(() => {
+        compareAction(out);
+      });
+    } catch (err) {
+      setPrepError(err instanceof Error ? err.message : "档案准备失败");
+    } finally {
+      setPrepPending(false);
+    }
+  }
+
   return (
     <div className="contract-dual contract-dual--standalone">
       <p className="contract-dual__hint">
-        文件A＝原文 · 文件B＝签回。一键 OCR／抽取并生成严重度标注报告。结果预览不写入货／客纪录（关联入库可后期开启）。
+        文件A＝原文 · 文件B＝签回。上传图片／PDF 会先转成页图再 OCR；文字档案直接读取。一键生成严重度标注报告（预览不写入货／客纪录）。
       </p>
 
-      <form action={compareAction} className="contract-dual__form">
+      <form onSubmit={onSubmit} className="contract-dual__form">
         <div className="contract-dual__slots">
           <fieldset className="contract-dual__slot">
             <legend className="contract-dual__legend">文件A＝原文</legend>
@@ -49,7 +103,7 @@ export function ContractDualComparePanel({ canEdit }: { canEdit: boolean }) {
               <input
                 type="file"
                 name="fileA"
-                accept="image/*,.pdf,.doc,.docx,.txt"
+                accept="image/*,.pdf,.txt,.md,.csv"
                 className="field__control"
               />
             </label>
@@ -72,7 +126,7 @@ export function ContractDualComparePanel({ canEdit }: { canEdit: boolean }) {
               <input
                 type="file"
                 name="fileB"
-                accept="image/*,.pdf,.doc,.docx,.txt"
+                accept="image/*,.pdf,.txt,.md,.csv"
                 className="field__control"
               />
             </label>
@@ -89,6 +143,7 @@ export function ContractDualComparePanel({ canEdit }: { canEdit: boolean }) {
           </fieldset>
         </div>
 
+        {prepError ? <p className="form-msg--error">{prepError}</p> : null}
         {compareState.error ? (
           <p className="form-msg--error">{compareState.error}</p>
         ) : null}
@@ -99,9 +154,9 @@ export function ContractDualComparePanel({ canEdit }: { canEdit: boolean }) {
         <button
           type="submit"
           className="btn-primary contract-dual__primary"
-          disabled={comparePending}
+          disabled={busy}
         >
-          {comparePending ? "OCR／比对中…" : "一键 OCR 并比对"}
+          {busy ? "OCR／比对中…" : "一键 OCR 并比对"}
         </button>
       </form>
 

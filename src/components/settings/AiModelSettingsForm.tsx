@@ -6,7 +6,10 @@ import {
   type SettingsActionState,
 } from "@/app/actions/settings";
 import type { ResolvedAiModelSlot } from "@/lib/trading/settingsAiModels";
-import { aiModelSourceLabel } from "@/lib/trading/settingsAiModels";
+import {
+  aiModelSourceLabel,
+  looksLikeTextOnlyVisionModel,
+} from "@/lib/trading/settingsAiModels";
 
 const initial: SettingsActionState = {};
 
@@ -25,6 +28,7 @@ export function AiModelSettingsForm({
     updateAiModelsAction,
     initial,
   );
+  const visionLooksTextOnly = looksLikeTextOnlyVisionModel(vision.model);
 
   return (
     <form action={formAction} className="settings-ai-form">
@@ -64,7 +68,10 @@ export function AiModelSettingsForm({
       <label className="field">
         <span className="field__label">Vision 模型</span>
         <span className="field__hint">
-          图片 OCR。留空则改用 env／内建预设（{defaults.vision}）。
+          图片 OCR（须接受 image 输入）。留空则改用 env／内建预设（
+          {defaults.vision}）。例：deepseek/deepseek-v4.1-flash、
+          deepseek/deepseek-v4-flash-vision-exp。勿用仅文字的
+          deepseek-v4-flash／deepseek-chat。
         </span>
         <input
           name="visionModel"
@@ -77,6 +84,12 @@ export function AiModelSettingsForm({
         <span className="field__meta">
           目前生效：{vision.model}（{aiModelSourceLabel(vision.source)}）
         </span>
+        {visionLooksTextOnly ? (
+          <p className="form-msg--error" style={{ marginTop: "0.5rem" }}>
+            目前 Vision 槽「{vision.model}」疑似仅支持文字，图片／PDF OCR
+            会失败。请改成可接受图片的模型，或清空改用内建预设。
+          </p>
+        ) : null}
       </label>
 
       {state.error ? <p className="form-msg--error">{state.error}</p> : null}
