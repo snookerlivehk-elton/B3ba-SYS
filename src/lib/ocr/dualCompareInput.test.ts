@@ -56,4 +56,30 @@ describe("validateDualCompareInput", () => {
       }),
     ).toBeNull();
   });
+
+  it("standalone rejects attachment-only without file or paste", () => {
+    expect(
+      validateDualCompareInput({
+        mode: "standalone",
+        sideA: {
+          pasteText: "",
+          attachmentId: "att-1",
+          hasFile: false,
+        },
+        sideB: { pasteText: "签回", attachmentId: null, hasFile: false },
+        visionReady: true,
+      }),
+    ).toMatch(/文件A/);
+  });
+
+  it("standalone accepts file＋paste without attachment pick", () => {
+    expect(
+      validateDualCompareInput({
+        mode: "standalone",
+        sideA: { pasteText: "", attachmentId: null, hasFile: true },
+        sideB: { pasteText: "签回文字", attachmentId: null, hasFile: false },
+        visionReady: true,
+      }),
+    ).toBeNull();
+  });
 });

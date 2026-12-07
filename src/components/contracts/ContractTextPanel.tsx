@@ -15,7 +15,6 @@ import { CONTRACT_TEXT_ROLE_LABELS } from "@/lib/trading/attachments";
 import type { DiffExplanation } from "@/lib/trading/contractDiffExplain";
 import type { AttachmentRow } from "./ContractAttachmentsPanel";
 import { ContractDiffView } from "./ContractDiffView";
-import { ContractDualComparePanel } from "./ContractDualComparePanel";
 
 export type ContractTextRow = {
   id: string;
@@ -175,13 +174,6 @@ export function ContractTextPanel({
 
   return (
     <div className="contract-panel">
-      <ContractDualComparePanel
-        subjectType={subjectType}
-        subjectId={subjectId}
-        canEdit={canEdit}
-        attachments={attachments}
-      />
-
       <div className="contract-tabs" role="tablist">
         {(["ORIGINAL", "SIGNED"] as ContractTextRole[]).map((r) => (
           <button

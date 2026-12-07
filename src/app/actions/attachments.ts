@@ -1186,9 +1186,177 @@ async function extractDualCompareSide(args: {
 }
 
 /**
+ * Standalone dual compare (主导航「文件比對」): file／paste only → OCR／extract →
+ * P1 severity annotate preview. Not tied to a supply／customer record.
+ * Does not persist attachments or ContractTextVersion (link-to-record later).
+ */
+async function extractStandaloneDualCompareSide(args: {
+  role: ContractTextRole;
+  file: File | null;
+  pasteText: string;
+}): Promise<{ ok: true; value: DualSideExtracted } | { ok: false; error: string }> {
+  const roleLabel = CONTRACT_TEXT_ROLE_LABELS[args.role];
+  let bytes: Buffer | null = null;
+  let mimeType: string | null = null;
+  let fileName: string | null = null;
+
+  if (args.file) {
+    if (args.file.size > MAX_ATTACHMENT_BYTES) {
+      return { ok: false, error: `${roleLabel}档案过大（上限 10MB）` };
+    }
+    const resolved = resolveAllowedAttachmentMime({
+      mime: args.file.type || null,
+      fileName: args.file.name || null,
+    });
+    if (!resolved) {
+      return {
+        ok: false,
+        error: `${roleLabel}不支持的档案类型（请上传 PDF／图片／文件）`,
+      };
+    }
+    bytes = Buffer.from(await args.file.arrayBuffer());
+    mimeType = resolved;
+    fileName = args.file.name || "upload.bin";
+  }
+
+  const ocr = await getOcrProvider().extract({
+    bytes,
+    mimeType,
+    fileName,
+    hintText: args.pasteText,
+    purpose: "contract",
+  });
+
+  const proof = await proofreadContractText({
+    rawText: ocr.text || args.pasteText,
+    roleLabel,
+  });
+
+  const text = proof.text || args.pasteText || ocr.text || "";
+  if (!text.trim()) {
+    return {
+      ok: false,
+      error: emptyOcrDraftMessage({
+        kind: "contract",
+        attachmentId: args.file ? "file" : null,
+      }).replace("请贴上合约内容后重试", `请为${roleLabel}贴上文字后重试`),
+    };
+  }
+
+  const meta: Prisma.InputJsonValue = {
+    uncertainSpans: proof.uncertainSpans,
+    notes: [...(ocr.note ? [ocr.note] : []), ...proof.notes],
+    ocrProvider: ocr.provider,
+    ocrDegraded: ocr.degraded,
+    proofreadSkipped: proof.skipped,
+    proofreadSkipReason: proof.skipReason ?? null,
+    model: proof.model,
+    via: "standalone-dual-compare",
+  };
+
+  return {
+    ok: true,
+    value: {
+      text,
+      ocrRaw: ocr.text || args.pasteText || null,
+      attachmentId: null,
+      meta,
+    },
+  };
+}
+
+export async function standaloneDualFileContractCompareAction(
+  _prev: AttachmentActionState,
+  formData: FormData,
+): Promise<AttachmentActionState> {
+  const ctx = await requireTradingContext();
+  try {
+    assertCanEdit(ctx);
+  } catch (e) {
+    if (e instanceof PermissionError) return formError(e.message);
+    throw e;
+  }
+
+  const fileA = formFileOrNull(formData.get("fileA"));
+  const fileB = formFileOrNull(formData.get("fileB"));
+  const pasteTextA = String(formData.get("pasteTextA") || "");
+  const pasteTextB = String(formData.get("pasteTextB") || "");
+
+  const inputError = validateDualCompareInput({
+    mode: "standalone",
+    sideA: {
+      pasteText: pasteTextA,
+      attachmentId: null,
+      hasFile: Boolean(fileA),
+    },
+    sideB: {
+      pasteText: pasteTextB,
+      attachmentId: null,
+      hasFile: Boolean(fileB),
+    },
+  });
+  if (inputError) return formError(inputError);
+
+  const sideA = await extractStandaloneDualCompareSide({
+    role: "ORIGINAL",
+    file: fileA,
+    pasteText: pasteTextA,
+  });
+  if (!sideA.ok) return formError(sideA.error);
+
+  const sideB = await extractStandaloneDualCompareSide({
+    role: "SIGNED",
+    file: fileB,
+    pasteText: pasteTextB,
+  });
+  if (!sideB.ok) return formError(sideB.error);
+
+  const originalText = sideA.value.text;
+  const signedText = sideB.value.text;
+  const summary = summarizeDiff(originalText, signedText);
+  const explanation = await summarizeContractDiff({
+    original: originalText,
+    signed: signedText,
+  });
+
+  return {
+    ok: true,
+    message: summary.hasChanges
+      ? "比对完成：冲突／差异已标注（未关联货／客纪录）"
+      : "比对完成：无文字差异（未关联货／客纪录）",
+    explanation,
+    dualPreview: {
+      originalText,
+      signedText,
+      originalOcrRaw: sideA.value.ocrRaw,
+      signedOcrRaw: sideB.value.ocrRaw,
+      originalAttachmentId: null,
+      signedAttachmentId: null,
+      originalMetaJson: JSON.stringify(sideA.value.meta),
+      signedMetaJson: JSON.stringify(sideB.value.meta),
+      explanation,
+      diff: {
+        addedLines: summary.addedLines,
+        deletedLines: summary.deletedLines,
+        hasChanges: summary.hasChanges,
+        chunks: summary.chunks,
+      },
+    },
+    diff: {
+      addedLines: summary.addedLines,
+      deletedLines: summary.deletedLines,
+      hasChanges: summary.hasChanges,
+      chunks: summary.chunks,
+      explanation,
+    },
+  };
+}
+
+/**
  * P2: upload／pick A＋B → OCR／extract → P1 severity annotate preview.
  * Soft: does NOT write ContractTextVersion until confirmDualFileContractCompareAction.
  * New files are persisted as ORIGINAL／SIGNED attachments (data plane).
+ * Kept for optional later「link result into a record」; primary UX is standalone page.
  */
 export async function dualFileContractCompareAction(
   _prev: AttachmentActionState,
