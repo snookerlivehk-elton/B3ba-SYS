@@ -46,7 +46,9 @@ import { LocalObjectStorage } from "@/lib/oss/local";
 import { getOcrProvider } from "@/lib/ocr";
 import { proofreadContractText } from "@/lib/ai/proofread";
 import { extractSpecBom } from "@/lib/ai/specExtract";
+import { summarizeContractDiff } from "@/lib/ai/contractDiffSummary";
 import { summarizeDiff } from "@/lib/trading/textDiff";
+import type { DiffExplanation } from "@/lib/trading/contractDiffExplain";
 
 export type AttachmentActionState = {
   error?: string;
@@ -62,7 +64,9 @@ export type AttachmentActionState = {
     deletedLines: number;
     hasChanges: boolean;
     chunks: Array<{ op: "equal" | "add" | "del"; text: string }>;
+    explanation?: DiffExplanation;
   };
+  explanation?: DiffExplanation;
 };
 
 function actorDisplayName(ctx: { name: string | null; email: string }): string {
@@ -848,6 +852,10 @@ export async function runContractDiffAction(
   if (!signed) return formError("尚无已确认的签回文字");
 
   const summary = summarizeDiff(original.bodyText, signed.bodyText);
+  const explanation = await summarizeContractDiff({
+    original: original.bodyText,
+    signed: signed.bodyText,
+  });
   const actor = actorDisplayName(ctx);
 
   await appendUpdateLog(
@@ -869,11 +877,75 @@ export async function runContractDiffAction(
     message: summary.hasChanges
       ? `比对完成：新增 ${summary.addedLines} 行 · 删除 ${summary.deletedLines} 行`
       : "比对完成：无文字差异",
+    explanation,
     diff: {
       addedLines: summary.addedLines,
       deletedLines: summary.deletedLines,
       hasChanges: summary.hasChanges,
       chunks: summary.chunks,
+      explanation,
+    },
+  };
+}
+
+/**
+ * Read-only clause summary for ORIGINAL vs SIGNED (AI text slot, heuristic fallback).
+ * Does not write update log — usable by viewers without canEdit.
+ */
+export async function explainContractDiffAction(
+  _prev: AttachmentActionState,
+  formData: FormData,
+): Promise<AttachmentActionState> {
+  await requireTradingContext();
+
+  const subjectType = parseSubjectType(formData.get("subjectType"));
+  const subjectId = String(formData.get("subjectId") || "").trim();
+  if (!subjectType || !subjectId) return formError("缺少主体");
+
+  const whereBase =
+    subjectType === "SUPPLY_OFFER"
+      ? { supplyOfferId: subjectId }
+      : { customerLeadId: subjectId };
+
+  const [original, signed] = await Promise.all([
+    prisma.contractTextVersion.findFirst({
+      where: {
+        ...whereBase,
+        role: "ORIGINAL" as ContractTextRole,
+        status: "CONFIRMED",
+      },
+      orderBy: { confirmedAt: "desc" },
+    }),
+    prisma.contractTextVersion.findFirst({
+      where: {
+        ...whereBase,
+        role: "SIGNED" as ContractTextRole,
+        status: "CONFIRMED",
+      },
+      orderBy: { confirmedAt: "desc" },
+    }),
+  ]);
+
+  if (!original) return formError("尚无已确认的合约原文");
+  if (!signed) return formError("尚无已确认的签回文字");
+
+  const explanation = await summarizeContractDiff({
+    original: original.bodyText,
+    signed: signed.bodyText,
+  });
+  const summary = summarizeDiff(original.bodyText, signed.bodyText);
+
+  return {
+    ok: true,
+    message:
+      explanation.source === "ai" ? "已生成差异说明" : "已用规则生成差异说明",
+    explanation,
+    diff: {
+      addedLines: summary.addedLines,
+      deletedLines: summary.deletedLines,
+      hasChanges: summary.hasChanges,
+      chunks: summary.chunks,
+      explanation,
     },
   };
 }

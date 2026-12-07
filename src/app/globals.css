@@ -1492,8 +1492,72 @@ textarea.field__control {
   border-top: 1px solid #e5e7eb;
 }
 
-.contract-diff {
+.contract-diff-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
   margin-top: 0.55rem;
+}
+
+.contract-diff-summary-loading {
+  margin: 0.35rem 0 0;
+  font-size: 0.85rem;
+}
+
+.contract-diff-summary {
+  padding: 0.75rem 0.85rem;
+  border: 1px solid #dbe3ee;
+  border-radius: 10px;
+  background: #f7f9fc;
+}
+
+.contract-diff-summary__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.4rem;
+}
+
+.contract-diff-summary__title {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #1f2937;
+}
+
+.contract-diff-summary__badge {
+  flex-shrink: 0;
+  font-size: 0.72rem;
+  line-height: 1;
+  padding: 0.28rem 0.45rem;
+  border-radius: 6px;
+  background: #e8eef7;
+  color: #334155;
+}
+
+.contract-diff-summary__note {
+  margin: 0 0 0.45rem;
+  font-size: 0.78rem;
+  color: #64748b;
+}
+
+.contract-diff-summary__list {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: #1e293b;
+}
+
+.contract-diff-summary__list li {
+  word-break: break-word;
+}
+
+.contract-diff {
   border: 1px solid #e5e7eb;
   border-radius: 10px;
   overflow: hidden;

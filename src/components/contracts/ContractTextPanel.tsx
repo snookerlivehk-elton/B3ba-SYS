@@ -1,16 +1,18 @@
 "use client";
 
-import { useActionState, useMemo, useState } from "react";
+import { useActionState, useEffect, useMemo, useState } from "react";
 import type { AttachmentKind, ContractTextRole } from "@prisma/client";
 import {
   confirmContractTextAction,
   deleteContractTextAction,
+  explainContractDiffAction,
   runContractDiffAction,
   saveContractTextDraftAction,
   startOcrPipelineAction,
   type AttachmentActionState,
 } from "@/app/actions/attachments";
 import { CONTRACT_TEXT_ROLE_LABELS } from "@/lib/trading/attachments";
+import type { DiffExplanation } from "@/lib/trading/contractDiffExplain";
 import type { AttachmentRow } from "./ContractAttachmentsPanel";
 import { ContractDiffView } from "./ContractDiffView";
 
@@ -80,6 +82,8 @@ export function ContractTextPanel({
     deleteContractTextAction,
     initial,
   );
+  const [autoExplain, setAutoExplain] = useState<DiffExplanation | null>(null);
+  const [explainPending, setExplainPending] = useState(false);
 
   const draft = useMemo(() => {
     const id = ocrState.draftId || saveState.draftId || confirmState.draftId;
@@ -109,6 +113,41 @@ export function ContractTextPanel({
   const confirmedSigned = texts.find(
     (t) => t.role === "SIGNED" && t.status === "CONFIRMED",
   );
+
+  // Prefer AI text-slot summary when available; heuristic still shows instantly in the view.
+  useEffect(() => {
+    if (!confirmedOriginal || !confirmedSigned) {
+      setAutoExplain(null);
+      setExplainPending(false);
+      return;
+    }
+    let cancelled = false;
+    setExplainPending(true);
+    const fd = new FormData();
+    fd.set("subjectType", subjectType);
+    fd.set("subjectId", subjectId);
+    void explainContractDiffAction({}, fd)
+      .then((res) => {
+        if (cancelled || !res.explanation) return;
+        setAutoExplain(res.explanation);
+      })
+      .finally(() => {
+        if (!cancelled) setExplainPending(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    subjectType,
+    subjectId,
+    confirmedOriginal?.id,
+    confirmedSigned?.id,
+    confirmedOriginal?.updatedAt,
+    confirmedSigned?.updatedAt,
+  ]);
+
+  const diffExplanation =
+    diffState.explanation || diffState.diff?.explanation || autoExplain;
 
   const roleAttachments = attachments.filter((a) => {
     const map: Record<ContractTextRole, AttachmentKind> = {
@@ -343,10 +382,16 @@ export function ContractTextPanel({
                 </button>
               </form>
             ) : null}
+            {explainPending && !diffExplanation ? (
+              <p className="muted contract-diff-summary-loading">
+                正在生成差异说明…
+              </p>
+            ) : null}
             <ContractDiffView
               original={confirmedOriginal.bodyText}
               signed={confirmedSigned.bodyText}
               chunks={diffState.diff?.chunks}
+              explanation={diffExplanation}
             />
           </>
         )}
