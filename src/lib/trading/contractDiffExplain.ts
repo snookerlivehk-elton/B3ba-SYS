@@ -2,16 +2,63 @@ import { diffLines, type DiffChunk } from "@/lib/trading/textDiff";
 
 export type DiffExplanationSource = "ai" | "heuristic";
 
+/** Severity colors: red conflict · yellow A-only · blue B-hint · black equal */
+export type DiffSeverity = "conflict" | "a_only" | "b_hint";
+
+/** Orthogonal to severity: layout/whitespace vs clause substance */
+export type DiffCategory = "format" | "substantive";
+
+export type AnnotatedSpan = {
+  severity: DiffSeverity;
+  category: DiffCategory;
+  /** Highlighted A（原文）text; empty for pure B-only hints */
+  aText: string;
+  /** Chinese note explaining how this differs from the other version */
+  note: string;
+  /** Optional B（签回）snippet for conflict / b_hint */
+  bText?: string;
+};
+
+/** Render parts for A-body annotated view (in document order) */
+export type AnnotatedBodyPart =
+  | { kind: "equal"; text: string }
+  | {
+      kind: DiffSeverity;
+      text: string;
+      note: string;
+      category: DiffCategory;
+      bText?: string;
+    };
+
+export type DiffAnnotationOverview = {
+  conflict: number;
+  aOnly: number;
+  bHint: number;
+  format: number;
+  substantive: number;
+};
+
 export type DiffExplanation = {
   bullets: string[];
   source: DiffExplanationSource;
   model?: string | null;
   note?: string;
+  overview: DiffAnnotationOverview;
+  spans: AnnotatedSpan[];
+  bodyParts: AnnotatedBodyPart[];
 };
 
 type ChangePair = {
   removed: string[];
   added: string[];
+};
+
+const EMPTY_OVERVIEW: DiffAnnotationOverview = {
+  conflict: 0,
+  aOnly: 0,
+  bHint: 0,
+  format: 0,
+  substantive: 0,
 };
 
 const LABEL_PATTERNS: Array<{ re: RegExp; name: string }> = [
@@ -30,44 +77,60 @@ const LABEL_PATTERNS: Array<{ re: RegExp; name: string }> = [
   { re: /^(合同编号|合约编号|编号)\s*[：:]/, name: "合同编号" },
   { re: /^(交货|交付).{0,6}[：:]/, name: "交货条款" },
   { re: /^(付款|支付|结算).{0,8}[：:]/, name: "付款条款" },
+  { re: /统一社会信用代码\s*[：:]/, name: "统一社会信用代码" },
+  { re: /地址\s*[：:]/, name: "地址" },
+  { re: /数量/, name: "数量" },
+  { re: /违约/, name: "违约责任" },
 ];
 
 const ARTICLE_RE = /^第[一二三四五六七八九十百千零〇两\d]+条/;
+const SUBSTANTIVE_HINT_RE =
+  /金额|价款|单价|总价|人民币|元|台|数量|税率|违约|解除|诉讼|法院|信用证|交货|交付|验收|所有权|质保|发票|账户|账号|地址|信用代码|期限|工作日|％|%|\d/;
 
 /**
- * Build a short Chinese bullet list of clause-level changes from line hunks.
- * Deterministic fallback when OpenRouter is unavailable.
+ * Build severity-annotated explanation from line hunks.
+ * Every colored span carries a Chinese note (acceptance lock).
  */
 export function explainDiffHeuristic(
   chunks: DiffChunk[],
   opts?: { maxBullets?: number },
 ): DiffExplanation {
-  const maxBullets = opts?.maxBullets ?? 10;
-  const pairs = collectChangePairs(chunks);
-  if (pairs.length === 0) {
-    return { bullets: ["原文与签回文字一致，无差异"], source: "heuristic" };
+  const maxBullets = opts?.maxBullets ?? 12;
+  const { spans, bodyParts } = annotateFromChunks(chunks);
+
+  if (spans.length === 0) {
+    return {
+      bullets: ["原文与签回文字一致，无差异"],
+      source: "heuristic",
+      overview: { ...EMPTY_OVERVIEW },
+      spans: [],
+      bodyParts:
+        bodyParts.length > 0
+          ? bodyParts
+          : chunks.length === 0
+            ? []
+            : chunks.map((c) => ({ kind: "equal" as const, text: c.text })),
+    };
   }
 
-  const bullets: string[] = [];
-  const seen = new Set<string>();
+  const overview = countOverview(spans);
+  const bullets = spans
+    .map((s) => formatBullet(s))
+    .filter((b, i, arr) => arr.indexOf(b) === i)
+    .slice(0, maxBullets);
 
-  for (const pair of pairs) {
-    if (bullets.length >= maxBullets) break;
-    for (const bullet of describePair(pair)) {
-      if (bullets.length >= maxBullets) break;
-      if (seen.has(bullet)) continue;
-      seen.add(bullet);
-      bullets.push(bullet);
-    }
-  }
-
-  if (bullets.length === 0) {
-    const added = pairs.reduce((n, p) => n + p.added.length, 0);
-    const removed = pairs.reduce((n, p) => n + p.removed.length, 0);
-    bullets.push(`签回相对原文有文字变更（约删除 ${removed} 行、新增 ${added} 行）`);
-  }
-
-  return { bullets, source: "heuristic" };
+  return {
+    bullets:
+      bullets.length > 0
+        ? bullets
+        : [
+            `签回相对原文有文字变更（冲突 ${overview.conflict} · 原文独有 ${overview.aOnly} · 签回另有 ${overview.bHint}）`,
+          ],
+    source: "heuristic",
+    overview,
+    spans,
+    bodyParts,
+  };
 }
 
 export function explainDiffFromTexts(
@@ -99,30 +162,325 @@ export function formatChangedHunksForPrompt(
   return `${joined.slice(0, maxChars)}\n…（已截断）`;
 }
 
-function collectChangePairs(chunks: DiffChunk[]): ChangePair[] {
-  const pairs: ChangePair[] = [];
+/**
+ * Ensure every span has a non-empty Chinese note; fill gaps from heuristic.
+ * Used after AI parse so acceptance lock holds.
+ */
+export function ensureSpanNotes(
+  spans: AnnotatedSpan[],
+  fallback: AnnotatedSpan[],
+): AnnotatedSpan[] {
+  if (spans.length === 0) return fallback;
+  return spans.map((span, i) => {
+    const note = (span.note || "").trim();
+    if (note) {
+      return {
+        ...span,
+        note: normalizeNote(span.severity, note),
+        aText: span.aText ?? "",
+        category: span.category === "format" ? "format" : "substantive",
+        severity: normalizeSeverity(span.severity),
+      };
+    }
+    const fb =
+      fallback.find(
+        (f) =>
+          f.severity === span.severity &&
+          ((span.aText && f.aText.includes(span.aText.slice(0, 12))) ||
+            (span.bText && f.bText?.includes(span.bText.slice(0, 12)))),
+      ) || fallback[i];
+    const fbNote = fb?.note?.trim();
+    return {
+      ...span,
+      severity: normalizeSeverity(span.severity),
+      category: span.category === "format" ? "format" : "substantive",
+      aText: span.aText || fb?.aText || "",
+      bText: span.bText || fb?.bText,
+      note: fbNote
+        ? normalizeNote(span.severity, fbNote)
+        : defaultNote(span.severity, span.aText || "", span.bText || ""),
+    };
+  });
+}
+
+/** Rebuild body parts from A text + spans when AI only returns spans. */
+export function bodyPartsFromSpans(
+  original: string,
+  spans: AnnotatedSpan[],
+  heuristicParts: AnnotatedBodyPart[],
+): AnnotatedBodyPart[] {
+  if (spans.length === 0) return heuristicParts;
+  // Prefer heuristic document order (already aligned to hunks); overlay AI notes by aText match.
+  if (heuristicParts.length === 0) {
+    return synthesizeBodyFromOriginal(original, spans);
+  }
+  return heuristicParts.map((part) => {
+    if (part.kind === "equal") return part;
+    const match = spans.find((s) => {
+      if (s.severity !== part.kind) return false;
+      if (part.text && s.aText) {
+        return (
+          part.text.includes(s.aText.slice(0, 16)) ||
+          s.aText.includes(part.text.slice(0, 16))
+        );
+      }
+      if (part.kind === "b_hint" && s.bText && part.bText) {
+        return (
+          part.bText.includes(s.bText.slice(0, 16)) ||
+          s.bText.includes(part.bText.slice(0, 16))
+        );
+      }
+      return false;
+    });
+    if (!match?.note) return part;
+    return {
+      ...part,
+      note: normalizeNote(part.kind, match.note),
+      category: match.category,
+      bText: match.bText ?? part.bText,
+    };
+  });
+}
+
+export function countOverview(spans: AnnotatedSpan[]): DiffAnnotationOverview {
+  const overview = { ...EMPTY_OVERVIEW };
+  for (const s of spans) {
+    if (s.severity === "conflict") overview.conflict += 1;
+    else if (s.severity === "a_only") overview.aOnly += 1;
+    else overview.bHint += 1;
+    if (s.category === "format") overview.format += 1;
+    else overview.substantive += 1;
+  }
+  return overview;
+}
+
+function annotateFromChunks(chunks: DiffChunk[]): {
+  spans: AnnotatedSpan[];
+  bodyParts: AnnotatedBodyPart[];
+} {
+  const spans: AnnotatedSpan[] = [];
+  const bodyParts: AnnotatedBodyPart[] = [];
   let i = 0;
   while (i < chunks.length) {
     const c = chunks[i];
     if (c.op === "equal") {
+      bodyParts.push({ kind: "equal", text: c.text });
       i++;
       continue;
     }
     const removed: string[] = [];
     const added: string[] = [];
     while (i < chunks.length && chunks[i].op === "del") {
-      removed.push(...nonEmptyLines(chunks[i].text));
+      removed.push(...splitKeep(chunks[i].text));
       i++;
     }
     while (i < chunks.length && chunks[i].op === "add") {
-      added.push(...nonEmptyLines(chunks[i].text));
+      added.push(...splitKeep(chunks[i].text));
       i++;
     }
-    if (removed.length || added.length) {
-      pairs.push({ removed, added });
+    if (!removed.length && !added.length) continue;
+
+    const remText = removed.join("\n");
+    const addText = added.join("\n");
+    const category = classifyCategory(removed, added);
+
+    if (removed.length && added.length) {
+      const note = conflictNote(removed, added);
+      const span: AnnotatedSpan = {
+        severity: "conflict",
+        category,
+        aText: remText,
+        bText: addText,
+        note,
+      };
+      spans.push(span);
+      bodyParts.push({
+        kind: "conflict",
+        text: remText,
+        note,
+        category,
+        bText: addText,
+      });
+    } else if (removed.length) {
+      const note = aOnlyNote(removed);
+      const span: AnnotatedSpan = {
+        severity: "a_only",
+        category,
+        aText: remText,
+        note,
+      };
+      spans.push(span);
+      bodyParts.push({
+        kind: "a_only",
+        text: remText,
+        note,
+        category,
+      });
+    } else {
+      const note = bHintNote(added);
+      const span: AnnotatedSpan = {
+        severity: "b_hint",
+        category,
+        aText: "",
+        bText: addText,
+        note,
+      };
+      spans.push(span);
+      bodyParts.push({
+        kind: "b_hint",
+        text: "",
+        note,
+        category,
+        bText: addText,
+      });
     }
   }
-  return pairs;
+  return { spans, bodyParts };
+}
+
+function synthesizeBodyFromOriginal(
+  original: string,
+  spans: AnnotatedSpan[],
+): AnnotatedBodyPart[] {
+  const parts: AnnotatedBodyPart[] = [];
+  let cursor = 0;
+  const text = original.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  for (const span of spans) {
+    if (span.severity === "b_hint" && !span.aText) {
+      parts.push({
+        kind: "b_hint",
+        text: "",
+        note: span.note,
+        category: span.category,
+        bText: span.bText,
+      });
+      continue;
+    }
+    const needle = span.aText.trim();
+    if (!needle) continue;
+    const idx = text.indexOf(needle, cursor);
+    if (idx < 0) {
+      parts.push({
+        kind: span.severity,
+        text: span.aText,
+        note: span.note,
+        category: span.category,
+        bText: span.bText,
+      });
+      continue;
+    }
+    if (idx > cursor) {
+      parts.push({ kind: "equal", text: text.slice(cursor, idx) });
+    }
+    parts.push({
+      kind: span.severity,
+      text: text.slice(idx, idx + needle.length),
+      note: span.note,
+      category: span.category,
+      bText: span.bText,
+    });
+    cursor = idx + needle.length;
+  }
+  if (cursor < text.length) {
+    parts.push({ kind: "equal", text: text.slice(cursor) });
+  }
+  return parts;
+}
+
+function classifyCategory(removed: string[], added: string[]): DiffCategory {
+  const a = removed.join("\n");
+  const b = added.join("\n");
+  const compact = (s: string) =>
+    s.replace(/\s+/g, "").replace(/[　\t\u3000]/g, "");
+  if (compact(a) === compact(b) && a !== b) return "format";
+
+  const stripEnum = (s: string) =>
+    s
+      .replace(/^[（(]?\d+[）).、．]\s*/gm, "")
+      .replace(/^[一二三四五六七八九十]+[、．.]\s*/gm, "")
+      .replace(/\s+/g, "");
+  if (a && b && stripEnum(a) === stripEnum(b) && stripEnum(a).length > 0) {
+    return "format";
+  }
+
+  // Whitespace-only / blank line churn
+  if (
+    (!a.trim() && !b.trim()) ||
+    (removed.every((l) => !l.trim()) && added.every((l) => !l.trim()))
+  ) {
+    return "format";
+  }
+
+  if (SUBSTANTIVE_HINT_RE.test(a + b)) return "substantive";
+  if (a.length + b.length < 12 && !/[金额台元条款]/.test(a + b)) return "format";
+  return "substantive";
+}
+
+function conflictNote(removed: string[], added: string[]): string {
+  const descriptions = describePair({ removed, added });
+  if (descriptions.length === 0) {
+    return `【对照签回：「${clip(removed[0] || "", 28)}」对应签回为「${clip(added[0] || "", 28)}」】`;
+  }
+  // Join clause-level findings so multi-line hunks keep address／联系人 etc.
+  const joined = descriptions
+    .slice(0, 4)
+    .map((d) => d.replace(/^【|】$/g, "").trim())
+    .join("；");
+  return `【对照签回：${clip(joined, 120)}】`;
+}
+
+function aOnlyNote(removed: string[]): string {
+  const heading = firstHeading(removed);
+  const sample = clip(heading || removed[0] || "相关表述", 36);
+  return `【签回无此条款／表述】原文有「${sample}」，签回未见对应内容`;
+}
+
+function bHintNote(added: string[]): string {
+  const heading = firstHeading(added);
+  const sample = clip(heading || added[0] || "相关表述", 40);
+  return `【签回另有、原文缺失】${sample}`;
+}
+
+function defaultNote(
+  severity: DiffSeverity,
+  aText: string,
+  bText: string,
+): string {
+  if (severity === "conflict") {
+    return `【对照签回：原文「${clip(aText, 24)}」与签回「${clip(bText, 24)}」不一致】`;
+  }
+  if (severity === "a_only") {
+    return `【签回无此条款／表述】原文有「${clip(aText, 36)}」，签回未见对应内容`;
+  }
+  return `【签回另有、原文缺失】${clip(bText || aText, 40)}`;
+}
+
+function normalizeSeverity(s: string): DiffSeverity {
+  if (s === "a_only" || s === "a-only" || s === "aOnly") return "a_only";
+  if (s === "b_hint" || s === "b-hint" || s === "bHint" || s === "b_only") {
+    return "b_hint";
+  }
+  return "conflict";
+}
+
+function normalizeNote(severity: DiffSeverity, note: string): string {
+  const t = note.trim();
+  if (t.startsWith("【")) return t;
+  if (severity === "conflict") return `【对照签回：${t}】`;
+  if (severity === "a_only") return `【签回无此条款／表述】${t}`;
+  return `【签回另有、原文缺失】${t}`;
+}
+
+function formatBullet(span: AnnotatedSpan): string {
+  const label =
+    span.severity === "conflict"
+      ? "冲突"
+      : span.severity === "a_only"
+        ? "原文独有"
+        : "签回另有";
+  const cat = span.category === "format" ? "格式" : "实质";
+  const core = span.note.replace(/^【[^】]+】/, "").trim() || span.note;
+  return `〔${label}·${cat}〕${clip(core, 72)}`;
 }
 
 function describePair(pair: ChangePair): string[] {
@@ -148,7 +506,6 @@ function describePair(pair: ChangePair): string[] {
     return out;
   }
 
-  // Title-like short swap: whole hunk is a short rename, or first lines look like titles.
   const titleRem = firstTitleLine(removed);
   const titleAdd = firstTitleLine(added);
   if (
@@ -171,23 +528,23 @@ function describePair(pair: ChangePair): string[] {
     out.push(`标题／名称：「${clip(titleRem, 28)}」→「${clip(titleAdd, 28)}」`);
   }
 
-  // Field label replacements / value changes.
   const remLabels = removed.map(detectLabel);
   const addLabels = added.map(detectLabel);
   const remLabelNames = new Set(remLabels.filter(Boolean) as string[]);
   const addLabelNames = new Set(addLabels.filter(Boolean) as string[]);
 
-  // 联系人 → 法人 style renames across the hunk.
   if (
     remLabelNames.has("甲方联系人") &&
     (addLabelNames.has("甲方法定代表人") ||
-      added.some((l) => /法人/.test(l)) && !added.some((l) => /联系人|联络人/.test(l)))
+      (added.some((l) => /法人/.test(l)) &&
+        !added.some((l) => /联系人|联络人/.test(l))))
   ) {
     out.push("甲方「联系人」改为「法定代表人／法人」相关表述");
   } else if (
     remLabelNames.has("乙方联系人") &&
     (addLabelNames.has("乙方法定代表人") ||
-      added.some((l) => /法人/.test(l)) && !added.some((l) => /联系人|联络人/.test(l)))
+      (added.some((l) => /法人/.test(l)) &&
+        !added.some((l) => /联系人|联络人/.test(l))))
   ) {
     out.push("乙方「联系人」改为「法定代表人／法人」相关表述");
   } else if (
@@ -215,7 +572,6 @@ function describePair(pair: ChangePair): string[] {
 
   for (const name of remLabelNames) {
     if (!addLabelNames.has(name) && !out.some((b) => b.includes(name))) {
-      // Skip if already covered by 联系人→法人
       if (
         (name === "甲方联系人" || name === "乙方联系人") &&
         out.some((b) => b.includes("联系人"))
@@ -237,7 +593,6 @@ function describePair(pair: ChangePair): string[] {
     }
   }
 
-  // Article / section heading changes.
   const remArticles = removed.filter((l) => ARTICLE_RE.test(l.trim()));
   const addArticles = added.filter((l) => ARTICLE_RE.test(l.trim()));
   if (remArticles.length || addArticles.length) {
@@ -252,7 +607,6 @@ function describePair(pair: ChangePair): string[] {
     }
   }
 
-  // Preamble / long paragraph shorten/lengthen.
   const remLong = removed.filter(
     (l) =>
       !hasFieldLabel(l) &&
@@ -263,7 +617,6 @@ function describePair(pair: ChangePair): string[] {
       !hasFieldLabel(l) &&
       (l.length >= 28 || /^(鉴于|兹|双方就|为明确)/.test(l)),
   );
-  // Exclude lines already counted as title.
   const remBody = remLong.filter((l) => l !== titleRem);
   const addBody = addLong.filter((l) => l !== titleAdd);
   if (remBody.length || addBody.length) {
@@ -297,11 +650,8 @@ function describePair(pair: ChangePair): string[] {
   return out;
 }
 
-function nonEmptyLines(text: string): string[] {
-  return text
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean);
+function splitKeep(text: string): string[] {
+  return text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
 }
 
 function clip(s: string, max: number): string {
@@ -329,19 +679,22 @@ function valueAfterLabel(line: string): string {
 
 function firstHeading(lines: string[]): string | null {
   for (const line of lines) {
-    if (ARTICLE_RE.test(line)) return line;
-    if (line.length <= 32 && !hasFieldLabel(line)) return line;
+    const t = line.trim();
+    if (!t) continue;
+    if (ARTICLE_RE.test(t)) return t;
+    if (t.length <= 32 && !hasFieldLabel(t)) return t;
   }
-  return lines[0] ?? null;
+  return lines.find((l) => l.trim())?.trim() ?? null;
 }
 
-/** Likely contract title: short, no field label, often contains 合同／协议. */
 function firstTitleLine(lines: string[]): string | null {
   for (const line of lines) {
-    if (hasFieldLabel(line) || ARTICLE_RE.test(line)) continue;
-    if (line.length > 40) continue;
-    if (/合同|协议|合约|补充/.test(line) || line.length <= 24) {
-      return line;
+    const t = line.trim();
+    if (!t) continue;
+    if (hasFieldLabel(t) || ARTICLE_RE.test(t)) continue;
+    if (t.length > 40) continue;
+    if (/合同|协议|合约|补充/.test(t) || t.length <= 24) {
+      return t;
     }
   }
   return null;

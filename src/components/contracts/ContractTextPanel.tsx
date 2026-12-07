@@ -394,7 +394,7 @@ export function ContractTextPanel({
             ) : null}
             {explainPending && !diffExplanation ? (
               <p className="muted contract-diff-summary-loading">
-                正在生成差异说明…
+                正在生成严重度标注…
               </p>
             ) : null}
             <ContractDiffView
