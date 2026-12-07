@@ -64,26 +64,32 @@ textarea {
   max-width: 55%;
 }
 
-/* Mobile-first: wrap so IA items (含文件比對) stay visible on ~390px without relying on scroll. */
+/*
+ * Mobile-first (~390px): 4-column grid → two rows show all IA chips
+ * (含「文件比對」) with no horizontal scroll guesswork.
+ */
 .app-nav__links {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.3rem;
   padding-bottom: 0.1rem;
 }
 
 .app-nav__link {
-  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-height: 2.35rem;
-  padding: 0.35rem 0.55rem;
+  min-width: 0;
+  width: 100%;
+  padding: 0.3rem 0.25rem;
   border-radius: 8px;
   background: #eef1f6;
   color: #2b3445;
   text-decoration: none;
-  font-size: 0.85rem;
+  font-size: 0.78rem;
+  line-height: 1.2;
+  text-align: center;
   white-space: nowrap;
 }
 
@@ -2013,13 +2019,17 @@ textarea.field__control {
 
   .app-nav__links {
     flex: 1;
+    display: flex;
     flex-wrap: nowrap;
+    grid-template-columns: none;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
     gap: 0.4rem;
   }
 
   .app-nav__link {
+    width: auto;
+    flex: 0 0 auto;
     min-height: 2.5rem;
     padding: 0.45rem 0.7rem;
     font-size: 0.9rem;
