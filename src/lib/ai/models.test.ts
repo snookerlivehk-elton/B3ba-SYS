@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   OPENROUTER_DEEPSEEK_CHAT,
   OPENROUTER_DEEPSEEK_VISION,
+  looksLikeTextOnlyVisionModel,
   resolveChatModel,
   resolveVisionModel,
 } from "./models";
@@ -30,5 +31,27 @@ describe("resolveVisionModel", () => {
         OPENROUTER_DEEPSEEK_CHAT,
       ),
     ).toBe("deepseek/deepseek-v4-flash-vision-exp");
+  });
+});
+
+describe("looksLikeTextOnlyVisionModel", () => {
+  it("flags known text-only DeepSeek slugs", () => {
+    expect(looksLikeTextOnlyVisionModel("deepseek/deepseek-chat")).toBe(true);
+    expect(looksLikeTextOnlyVisionModel("deepseek/deepseek-v4-flash")).toBe(
+      true,
+    );
+    expect(
+      looksLikeTextOnlyVisionModel("deepseek/deepseek-v4-flash-0731"),
+    ).toBe(true);
+  });
+
+  it("allows multimodal defaults", () => {
+    expect(looksLikeTextOnlyVisionModel(OPENROUTER_DEEPSEEK_VISION)).toBe(
+      false,
+    );
+    expect(
+      looksLikeTextOnlyVisionModel("deepseek/deepseek-v4-flash-vision-exp"),
+    ).toBe(false);
+    expect(looksLikeTextOnlyVisionModel("openai/gpt-4o-mini")).toBe(false);
   });
 });

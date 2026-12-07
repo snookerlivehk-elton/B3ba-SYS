@@ -82,4 +82,25 @@ describe("validateDualCompareInput", () => {
       }),
     ).toBeNull();
   });
+
+  it("standalone accepts client-rasterized images without raw file", () => {
+    expect(
+      validateDualCompareInput({
+        mode: "standalone",
+        sideA: {
+          pasteText: "",
+          attachmentId: null,
+          hasFile: false,
+          hasImages: true,
+        },
+        sideB: {
+          pasteText: "",
+          attachmentId: null,
+          hasFile: false,
+          hasImages: true,
+        },
+        visionReady: true,
+      }),
+    ).toBeNull();
+  });
 });

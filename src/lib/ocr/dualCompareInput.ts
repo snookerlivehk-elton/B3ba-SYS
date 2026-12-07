@@ -10,6 +10,8 @@ export type DualSideInput = {
   pasteText: string;
   attachmentId: string | null;
   hasFile: boolean;
+  /** Client-rasterized PDF／image parts ready for Vision OCR. */
+  hasImages?: boolean;
 };
 
 export type DualCompareInputMode = "record" | "standalone";
@@ -25,15 +27,17 @@ export function validateDualCompareSideInput(
   const ready = visionReady ?? visionOcrConfigured();
   const fileLetter = label === "原文" ? "A" : "B";
 
+  const hasMedia = side.hasFile || Boolean(side.hasImages);
+
   if (mode === "standalone") {
-    if (!paste && !side.hasFile) {
+    if (!paste && !hasMedia) {
       return `请为${label}（文件${fileLetter}）上传档案或贴上文字`;
     }
-  } else if (!paste && !hasAttachment && !side.hasFile) {
+  } else if (!paste && !hasAttachment && !hasMedia) {
     return `请为${label}（文件${fileLetter}）上传档案、选择已有附件，或贴上文字`;
   }
 
-  if ((side.hasFile || hasAttachment) && !ready && !paste) {
+  if ((hasMedia || hasAttachment) && !ready && !paste) {
     return `未配置 OpenRouter API Key：无法对${label}附件做图片 OCR。请设置 OPENROUTER_API_KEY，或改为贴上合约文字`;
   }
 
