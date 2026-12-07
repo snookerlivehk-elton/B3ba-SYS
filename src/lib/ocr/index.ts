@@ -12,6 +12,12 @@ export type {
 export { collectOcrImageParts, ocrPromptForPurpose } from "./types";
 export { StubOcrProvider } from "./stub";
 export { OpenRouterVisionOcrProvider } from "./openrouterVision";
+export {
+  emptyOcrDraftMessage,
+  ocrAssistEnabled,
+  validateOcrPipelineInput,
+  visionOcrConfigured,
+} from "./pipelineInput";
 
 /**
  * Provider choice (2026-12-05):

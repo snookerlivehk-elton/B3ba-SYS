@@ -44,6 +44,10 @@ import {
 import { buildStorageKey, getObjectStorage } from "@/lib/oss";
 import { LocalObjectStorage } from "@/lib/oss/local";
 import { getOcrProvider } from "@/lib/ocr";
+import {
+  emptyOcrDraftMessage,
+  validateOcrPipelineInput,
+} from "@/lib/ocr/pipelineInput";
 import { proofreadContractText } from "@/lib/ai/proofread";
 import { extractSpecBom } from "@/lib/ai/specExtract";
 import { summarizeDiff } from "@/lib/trading/textDiff";
@@ -549,6 +553,13 @@ export async function startOcrPipelineAction(
     return formError("找不到货源／客源");
   }
 
+  const inputError = validateOcrPipelineInput({
+    kind: "contract",
+    pasteText,
+    attachmentId,
+  });
+  if (inputError) return formError(inputError);
+
   let bytes: Buffer | null = null;
   let mimeType: string | null = null;
   let fileName: string | null = null;
@@ -590,8 +601,7 @@ export async function startOcrPipelineAction(
   const draftBody = proof.text || pasteText || ocr.text || "";
   if (!draftBody.trim()) {
     return formError(
-      ocr.note ||
-        "未能取得文字：请贴上合约内容，或配置 OCR／OpenRouter 后重试",
+      emptyOcrDraftMessage({ kind: "contract", attachmentId }),
     );
   }
 
@@ -904,6 +914,13 @@ export async function startSpecOcrPipelineAction(
     return formError("找不到货源／客源");
   }
 
+  const inputError = validateOcrPipelineInput({
+    kind: "spec",
+    pasteText,
+    attachmentId,
+  });
+  if (inputError) return formError(inputError);
+
   let bytes: Buffer | null = null;
   let mimeType: string | null = null;
   let fileName: string | null = null;
@@ -944,10 +961,7 @@ export async function startSpecOcrPipelineAction(
 
   const draftBody = extracted.text || pasteText || ocr.text || "";
   if (!draftBody.trim() && extracted.rows.length === 0) {
-    return formError(
-      ocr.note ||
-        "未能取得文字：请贴上规格／BOM 内容，或配置 OCR／OpenRouter 后重试",
-    );
+    return formError(emptyOcrDraftMessage({ kind: "spec", attachmentId }));
   }
 
   const rows: SpecBomRow[] = extracted.rows;

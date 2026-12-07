@@ -12,21 +12,24 @@ describe("StubOcrProvider", () => {
     expect(r.provider).toBe("paste");
   });
 
-  it("returns empty note when no paste", async () => {
+  it("returns empty note when no paste (not false OCR 未配置)", async () => {
     const r = await new StubOcrProvider().extract({});
     expect(r.text).toBe("");
-    expect(r.note).toMatch(/OCR/);
+    expect(r.note).toMatch(/无可用文字|贴上/);
+    expect(r.note || "").not.toMatch(/OCR 未配置/);
   });
 
   it("spec purpose uses SPEC／BOM empty note", async () => {
     const r = await new StubOcrProvider().extract({ purpose: "spec" });
     expect(r.note || "").toMatch(/SPEC|BOM|规格/i);
+    expect(r.note || "").not.toMatch(/OCR 未配置/);
   });
 
   it("intake purpose uses paste-friendly empty note", async () => {
     const r = await new StubOcrProvider().extract({ purpose: "intake" });
     expect(r.text).toBe("");
     expect(r.note).toMatch(/盘口|询价/);
+    expect(r.note || "").not.toMatch(/OCR 未配置/);
   });
 
   it("getOcrProvider never throws without keys", async () => {
