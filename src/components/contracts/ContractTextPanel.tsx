@@ -209,7 +209,7 @@ export function ContractTextPanel({
             </label>
             <label className="field">
               <span className="field__label">
-                贴上／补充文字（无 OCR 时可用）
+                贴上／补充文字（仅贴上时不需 OCR／OpenRouter）
               </span>
               <textarea
                 name="pasteText"
@@ -219,6 +219,16 @@ export function ContractTextPanel({
                 defaultValue=""
               />
             </label>
+            <p className="muted">
+              无附件时请先贴上文字；选附件做图片 OCR 需伺服器配置
+              OPENROUTER_API_KEY＋Vision 模型。
+            </p>
+            {ocrState.error ? (
+              <p className="form-msg--error">{ocrState.error}</p>
+            ) : null}
+            {ocrState.ok && ocrState.message ? (
+              <p className="form-msg--ok">{ocrState.message}</p>
+            ) : null}
             <button type="submit" disabled={ocrPending} className="btn-primary">
               {ocrPending ? "处理中…" : "OCR → AI 校对 → 生成草稿"}
             </button>
