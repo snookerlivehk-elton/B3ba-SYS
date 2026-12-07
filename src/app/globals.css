@@ -1259,8 +1259,11 @@ textarea.field__control {
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
-  padding-bottom: 0.85rem;
-  border-bottom: 1px solid #e5e7eb;
+}
+
+.contract-dual--standalone {
+  padding-bottom: 0;
+  border-bottom: none;
 }
 
 .contract-dual__hint {

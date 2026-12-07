@@ -1,6 +1,7 @@
 /**
  * Validation for P2 dual-file one-button contract compare.
- * Each side (A＝原文 / B＝签回) needs file, existing attachment, or paste.
+ * Record mode: each side needs file, existing attachment, or paste.
+ * Standalone mode: file or paste only (no supply／customer attachment pick).
  */
 
 import { visionOcrConfigured } from "./pipelineInput";
@@ -11,17 +12,25 @@ export type DualSideInput = {
   hasFile: boolean;
 };
 
+export type DualCompareInputMode = "record" | "standalone";
+
 export function validateDualCompareSideInput(
   side: DualSideInput,
   label: "原文" | "签回",
   visionReady?: boolean,
+  mode: DualCompareInputMode = "record",
 ): string | null {
   const paste = side.pasteText.trim();
   const hasAttachment = Boolean(side.attachmentId?.trim());
   const ready = visionReady ?? visionOcrConfigured();
+  const fileLetter = label === "原文" ? "A" : "B";
 
-  if (!paste && !hasAttachment && !side.hasFile) {
-    return `请为${label}（文件${label === "原文" ? "A" : "B"}）上传档案、选择已有附件，或贴上文字`;
+  if (mode === "standalone") {
+    if (!paste && !side.hasFile) {
+      return `请为${label}（文件${fileLetter}）上传档案或贴上文字`;
+    }
+  } else if (!paste && !hasAttachment && !side.hasFile) {
+    return `请为${label}（文件${fileLetter}）上传档案、选择已有附件，或贴上文字`;
   }
 
   if ((side.hasFile || hasAttachment) && !ready && !paste) {
@@ -35,9 +44,16 @@ export function validateDualCompareInput(args: {
   sideA: DualSideInput;
   sideB: DualSideInput;
   visionReady?: boolean;
+  mode?: DualCompareInputMode;
 }): string | null {
+  const mode = args.mode ?? "record";
   return (
-    validateDualCompareSideInput(args.sideA, "原文", args.visionReady) ||
-    validateDualCompareSideInput(args.sideB, "签回", args.visionReady)
+    validateDualCompareSideInput(
+      args.sideA,
+      "原文",
+      args.visionReady,
+      mode,
+    ) ||
+    validateDualCompareSideInput(args.sideB, "签回", args.visionReady, mode)
   );
 }
