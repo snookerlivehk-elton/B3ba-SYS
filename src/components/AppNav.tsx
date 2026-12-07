@@ -3,7 +3,11 @@ import type { TradingContext } from "@/lib/auth/types";
 import { logoutAction } from "@/app/actions/auth";
 import { roleLabel } from "@/lib/trading/permissions";
 
-/** Primary IA: 货源／客源／联络人／搜索／待办／文件生成／文件比對／设定. Matching is not primary nav. */
+/**
+ * Primary IA (prefs): 货源／客源／联络人／搜索／待办／文件生成／文件比對／设定.
+ * Matching is not primary nav. 「文件比對」 must sit immediately before 「设定」
+ * so ~390px users who scroll to the end still see it (not only before 文件生成).
+ */
 const links = [
   { href: "/supplies", label: "货源" },
   { href: "/customers", label: "客源" },
@@ -35,9 +39,15 @@ export function AppNav({ ctx }: { ctx: TradingContext }) {
           </form>
         </div>
       </div>
-      <nav className="app-nav__links" aria-label="主导航">
+      {/* data-nav-ia marks the live chip strip for hot-reload / DOM checks */}
+      <nav className="app-nav__links" aria-label="主导航" data-nav-ia="v2-compare-before-settings">
         {links.map((l) => (
-          <Link key={l.href} href={l.href} className="app-nav__link">
+          <Link
+            key={l.href}
+            href={l.href}
+            className="app-nav__link"
+            data-nav-href={l.href}
+          >
             {l.label}
           </Link>
         ))}
