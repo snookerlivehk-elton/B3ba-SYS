@@ -12,6 +12,12 @@ import {
   type AttachmentActionState,
 } from "@/app/actions/attachments";
 import { prepareDualCompareSideFile } from "@/lib/ocr/prepareDualCompareSide";
+import {
+  SERVER_ACTIONS_BODY_SIZE_LIMIT_BYTES,
+  estimateFormDataPayloadBytes,
+  isServerActionBodyTooLargeError,
+  serverActionBodyTooLargeMessage,
+} from "@/lib/ocr/serverActionBodyLimit";
 import { ContractDiffView } from "./ContractDiffView";
 
 const initial: AttachmentActionState = {};
@@ -78,11 +84,31 @@ export function ContractDualComparePanel({ canEdit }: { canEdit: boolean }) {
       out.set("imagesJsonA", JSON.stringify(sideA.images));
       out.set("imagesJsonB", JSON.stringify(sideB.images));
 
+      const approxBytes = estimateFormDataPayloadBytes(out);
+      if (approxBytes > SERVER_ACTIONS_BODY_SIZE_LIMIT_BYTES) {
+        setPrepError(serverActionBodyTooLargeMessage());
+        return;
+      }
+
       startCompare(() => {
-        compareAction(out);
+        void Promise.resolve(compareAction(out)).catch((err: unknown) => {
+          setPrepError(
+            isServerActionBodyTooLargeError(err)
+              ? serverActionBodyTooLargeMessage()
+              : err instanceof Error
+                ? err.message
+                : "比对请求失败",
+          );
+        });
       });
     } catch (err) {
-      setPrepError(err instanceof Error ? err.message : "档案准备失败");
+      setPrepError(
+        isServerActionBodyTooLargeError(err)
+          ? serverActionBodyTooLargeMessage()
+          : err instanceof Error
+            ? err.message
+            : "档案准备失败",
+      );
     } finally {
       setPrepPending(false);
     }
