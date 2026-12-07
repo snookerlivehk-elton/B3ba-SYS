@@ -64,12 +64,12 @@ textarea {
   max-width: 55%;
 }
 
+/* Mobile-first: wrap so IA items (含文件比對) stay visible on ~390px without relying on scroll. */
 .app-nav__links {
   display: flex;
-  gap: 0.4rem;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  padding-bottom: 0.15rem;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  padding-bottom: 0.1rem;
 }
 
 .app-nav__link {
@@ -77,13 +77,13 @@ textarea {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 2.5rem;
-  padding: 0.45rem 0.7rem;
+  min-height: 2.35rem;
+  padding: 0.35rem 0.55rem;
   border-radius: 8px;
   background: #eef1f6;
   color: #2b3445;
   text-decoration: none;
-  font-size: 0.9rem;
+  font-size: 0.85rem;
   white-space: nowrap;
 }
 
@@ -2013,6 +2013,16 @@ textarea.field__control {
 
   .app-nav__links {
     flex: 1;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    gap: 0.4rem;
+  }
+
+  .app-nav__link {
+    min-height: 2.5rem;
+    padding: 0.45rem 0.7rem;
+    font-size: 0.9rem;
   }
 
   .shell-page {
