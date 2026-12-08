@@ -27,7 +27,7 @@ export function CustomerCreateForm({
   );
 
   return (
-    <form action={formAction}>
+    <form action={formAction} className="form-with-fixed-cta">
       <CustomerAiAssistShell />
       <CustomerFormFields
         parties={parties}

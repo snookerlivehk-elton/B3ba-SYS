@@ -13,7 +13,7 @@ export function UserCreateForm() {
   const [state, formAction, pending] = useActionState(createUserAction, initial);
 
   return (
-    <form action={formAction}>
+    <form action={formAction} className="form-with-fixed-cta">
       <UserFormFields passwordMode="create" />
       {state.error ? <p className="form-msg--error">{state.error}</p> : null}
       <div className="party-sticky-actions">

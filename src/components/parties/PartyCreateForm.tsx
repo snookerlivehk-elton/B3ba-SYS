@@ -13,7 +13,7 @@ export function PartyCreateForm() {
   const [state, formAction, pending] = useActionState(createPartyAction, initial);
 
   return (
-    <form action={formAction}>
+    <form action={formAction} className="form-with-fixed-cta">
       <PartyFormFields />
       {state.error ? <p className="form-msg--error">{state.error}</p> : null}
       <div className="party-sticky-actions">

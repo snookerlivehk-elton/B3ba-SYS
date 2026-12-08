@@ -38,7 +38,7 @@ export function DealCreateForm({
   );
 
   return (
-    <form action={formAction} className="deal-create-form">
+    <form action={formAction} className="deal-create-form form-with-fixed-cta">
       {fromCustomerId ? (
         <input type="hidden" name="fromCustomerId" value={fromCustomerId} />
       ) : null}

@@ -24,7 +24,7 @@ export function SupplyCreateForm({
   const [state, formAction, pending] = useActionState(createSupplyAction, initial);
 
   return (
-    <form action={formAction}>
+    <form action={formAction} className="form-with-fixed-cta">
       <SupplyAiAssistShell />
       <SupplyFormFields
         parties={parties}
