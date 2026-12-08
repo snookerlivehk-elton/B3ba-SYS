@@ -118,7 +118,7 @@ function CustomerCard({
     quantityMin: number | null;
     quantityMax: number | null;
     targetPrice: number | null;
-    currency: string;
+    currencies: string[];
     isIncomplete: boolean;
     updatedAt: Date;
     party: { name: string };
@@ -133,7 +133,7 @@ function CustomerCard({
       : null;
   const price =
     lead.targetPrice != null
-      ? `目标价 ${lead.targetPrice} ${lead.currency}`
+      ? `目标价 ${lead.targetPrice} ${lead.currencies?.join("、") || "CNY"}`
       : null;
   const subBits = [lead.companyName, lead.contactName, qty, price].filter(
     Boolean,

@@ -31,7 +31,7 @@ const lead = {
   contactPhone: "+86-13800000000",
   contactEmail: "zhang@example.com",
   templateNote: "模版备注正文",
-  currency: "CNY",
+  currencies: ["CNY"],
 };
 
 const offer = {

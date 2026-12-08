@@ -72,7 +72,7 @@ export async function createCustomerAction(
       model: values.model,
       nicLabel: values.nicLabel,
       tradeLocations: values.tradeLocations,
-      currency: values.currency,
+      currencies: values.currencies,
     }) || "客源";
 
   if (!values.partyId) return formError("请选择联络人");
@@ -91,7 +91,8 @@ export async function createCustomerAction(
     model: values.model,
     nicLabel: values.nicLabel,
     paymentMethods: values.paymentMethods,
-    currency: values.currency,
+    currencies: values.currencies,
+    targetPrice: values.targetPrice,
     needsOfflineCollect: values.needsOfflineCollect,
     templateNote: values.templateNote,
     title: values.title,
@@ -121,7 +122,8 @@ export async function createCustomerAction(
         model: values.model,
         nicLabel: values.nicLabel,
         paymentMethods: values.paymentMethods,
-        currency: values.currency || "CNY",
+        currencies: values.currencies,
+        targetPrice: values.targetPrice,
         needsOfflineCollect: values.needsOfflineCollect,
         templateNote: values.templateNote,
         isIncomplete: gate.isIncomplete,
@@ -175,7 +177,7 @@ export async function updateCustomerAction(
       model: values.model,
       nicLabel: values.nicLabel,
       tradeLocations: values.tradeLocations,
-      currency: values.currency,
+      currencies: values.currencies,
     }) || "客源";
 
   if (!values.partyId) return formError("请选择联络人");
@@ -200,7 +202,8 @@ export async function updateCustomerAction(
     model: values.model,
     nicLabel: values.nicLabel,
     paymentMethods: values.paymentMethods,
-    currency: values.currency,
+    currencies: values.currencies,
+    targetPrice: values.targetPrice,
     needsOfflineCollect: values.needsOfflineCollect,
     templateNote: values.templateNote,
     title: values.title,
@@ -251,7 +254,8 @@ export async function updateCustomerAction(
         model: values.model,
         nicLabel: values.nicLabel,
         paymentMethods: values.paymentMethods,
-        currency: values.currency || "CNY",
+        currencies: values.currencies,
+        targetPrice: values.targetPrice,
         needsOfflineCollect: values.needsOfflineCollect,
         templateNote: values.templateNote,
         isIncomplete: gate.isIncomplete,

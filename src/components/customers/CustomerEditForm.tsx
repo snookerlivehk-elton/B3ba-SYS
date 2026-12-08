@@ -45,7 +45,8 @@ export function CustomerEditForm({
     | "model"
     | "nicLabel"
     | "paymentMethods"
-    | "currency"
+    | "currencies"
+    | "targetPrice"
     | "needsOfflineCollect"
     | "templateNote"
   >;
@@ -110,7 +111,11 @@ export function CustomerEditForm({
             label="付款方式"
             value={lead.paymentMethods?.join("、") || null}
           />
-          <DetailViewRow label="币种" value={lead.currency} />
+          <DetailViewRow
+            label="币种"
+            value={lead.currencies?.join("、") || null}
+          />
+          <DetailViewRow label="金额（目标价／万）" value={lead.targetPrice} />
           <DetailViewRow
             label="需要代收"
             value={lead.needsOfflineCollect ? "是" : "否"}
@@ -158,7 +163,8 @@ export function CustomerEditForm({
           model: lead.model,
           nicLabel: lead.nicLabel,
           paymentMethods: lead.paymentMethods,
-          currency: lead.currency,
+          currencies: lead.currencies,
+          targetPrice: lead.targetPrice,
           needsOfflineCollect: lead.needsOfflineCollect,
           templateNote: lead.templateNote,
         }}

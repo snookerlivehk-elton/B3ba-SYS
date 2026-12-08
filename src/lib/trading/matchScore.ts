@@ -2,11 +2,14 @@
  * Supply ↔ Customer soft match scorer (MVP).
  * Offline-collect mismatch demotes; never hard-excludes.
  * Incomplete records: no extra penalty (prefs).
+ * Brand／型号／内存: either side 「无指定」／empty／ANY = wildcard.
+ * Currencies: multi-select overlap (like payment methods).
  */
 
 import type { PackageTag } from "@prisma/client";
+import { isUnspecifiedOrWildcard } from "./unspecifiedField";
 
-export const MATCH_SCORER_VERSION = "mvp-1";
+export const MATCH_SCORER_VERSION = "mvp-2";
 
 export const DEFAULT_MATCH_TOP_N = 8;
 
@@ -32,6 +35,9 @@ export type MatchScoreSide = {
   model?: string | null;
   nicLabel?: string | null;
   paymentMethods?: string[] | null;
+  /** Multi currency codes */
+  currencies?: string[] | null;
+  /** @deprecated prefer currencies */
   currency?: string | null;
   /** Supply: 可代收；Customer: 需要代收 */
   offlineCollect?: boolean | null;
@@ -58,10 +64,9 @@ function norm(value: string | null | undefined): string {
   return (value ?? "").trim().toLowerCase();
 }
 
-/** Customer brand/model/memory "ANY"／任意 = wildcard. */
+/** @deprecated use isUnspecifiedOrWildcard — kept for existing imports／tests. */
 export function isAnyToken(value: string | null | undefined): boolean {
-  const v = norm(value);
-  return v === "any" || v === "任意" || v === "*";
+  return isUnspecifiedOrWildcard(value);
 }
 
 function setFromList(values: string[] | null | undefined): Set<string> {
@@ -71,6 +76,14 @@ function setFromList(values: string[] | null | undefined): Set<string> {
     if (v) out.add(v);
   }
   return out;
+}
+
+function currenciesFromSide(side: MatchScoreSide): Set<string> {
+  if (side.currencies && side.currencies.length > 0) {
+    return setFromList(side.currencies);
+  }
+  if (side.currency) return setFromList([side.currency]);
+  return new Set();
 }
 
 function overlapRatio(a: Set<string>, b: Set<string>): number {
@@ -84,16 +97,20 @@ function overlapRatio(a: Set<string>, b: Set<string>): number {
   return union === 0 ? 0 : hit / union;
 }
 
+/**
+ * Brand／model／memory match.
+ * Either side unspecified／wildcard → full points (including both unspecified).
+ */
 function textMatchScore(
   supplyVal: string | null | undefined,
   customerVal: string | null | undefined,
   fullPoints: number,
 ): number {
+  if (isUnspecifiedOrWildcard(supplyVal) || isUnspecifiedOrWildcard(customerVal)) {
+    return fullPoints;
+  }
   const c = norm(customerVal);
   const s = norm(supplyVal);
-  if (!c) return 0;
-  if (isAnyToken(customerVal)) return fullPoints;
-  if (!s) return 0;
   if (c === s) return fullPoints;
   // Soft: substring either way
   if (c.includes(s) || s.includes(c)) return Math.round(fullPoints * 0.6);
@@ -156,12 +173,11 @@ export function scoreSupplyCustomerMatch(
   );
   const payment = Math.round(MATCH_WEIGHTS.paymentMax * payRatio);
 
-  const supplyCur = norm(supply.currency);
-  const customerCur = norm(customer.currency);
-  const currency =
-    supplyCur && customerCur && supplyCur === customerCur
-      ? MATCH_WEIGHTS.currency
-      : 0;
+  const curRatio = overlapRatio(
+    currenciesFromSide(supply),
+    currenciesFromSide(customer),
+  );
+  const currency = Math.round(MATCH_WEIGHTS.currency * curRatio);
 
   const offlineCollect = scoreOfflineCollect(
     supply.offlineCollect,

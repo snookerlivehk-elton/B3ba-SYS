@@ -51,13 +51,13 @@ function readFormSnapshot(form: HTMLFormElement) {
     tradeLocations: getChecks("tradeLocations"),
     quoteMin: getNum("quoteMin"),
     quoteMax: getNum("quoteMax"),
-    currency: get("currency"),
+    currencies: getChecks("currencies"),
   };
 }
 
 function applyMultiSelect(
   form: HTMLFormElement,
-  field: "tradeLocations" | "paymentMethods",
+  field: "tradeLocations" | "paymentMethods" | "currencies",
   values: string[],
 ) {
   if (!values.length) return;
@@ -92,7 +92,11 @@ function applySuggestion(suggestion: IntakeFillSuggestion) {
   if (suggestion.brand != null) setInputValue("brand", suggestion.brand);
   if (suggestion.model != null) setInputValue("model", suggestion.model);
   if (suggestion.nicLabel != null) setInputValue("nicLabel", suggestion.nicLabel);
-  if (suggestion.currency != null) setInputValue("currency", suggestion.currency);
+  if (suggestion.currencies?.length) {
+    applyMultiSelect(form, "currencies", suggestion.currencies);
+  } else if (suggestion.currency != null) {
+    applyMultiSelect(form, "currencies", [suggestion.currency]);
+  }
   if (suggestion.quantityAvailable != null) {
     setInputValue("quantityAvailable", String(suggestion.quantityAvailable));
   }

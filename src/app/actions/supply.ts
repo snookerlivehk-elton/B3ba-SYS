@@ -75,7 +75,7 @@ export async function createSupplyAction(
     tradeLocations: values.tradeLocations,
     quoteMin: values.quoteMin,
     quoteMax: values.quoteMax,
-    currency: values.currency,
+    currencies: values.currencies,
   });
 
   if (!values.partyId) return formError("请选择联络人");
@@ -96,7 +96,7 @@ export async function createSupplyAction(
     tradeLocations: values.tradeLocations,
     nicLabel: values.nicLabel,
     paymentMethods: values.paymentMethods,
-    currency: values.currency,
+    currencies: values.currencies,
     costMin: values.costMin,
     costMax: values.costMax,
     quoteMin: values.quoteMin,
@@ -133,7 +133,7 @@ export async function createSupplyAction(
         quantityAvailable: values.quantityAvailable,
         moq: values.moq,
         paymentMethods: values.paymentMethods,
-        currency: values.currency,
+        currencies: values.currencies,
         costMin: values.costMin,
         costMax: values.costMax,
         quoteMin: values.quoteMin,
@@ -206,7 +206,7 @@ export async function updateSupplyAction(
     tradeLocations: values.tradeLocations,
     quoteMin: values.quoteMin,
     quoteMax: values.quoteMax,
-    currency: values.currency,
+    currencies: values.currencies,
   });
 
   if (!values.partyId) return formError("请选择联络人");
@@ -234,7 +234,7 @@ export async function updateSupplyAction(
     tradeLocations: values.tradeLocations,
     nicLabel: values.nicLabel,
     paymentMethods: values.paymentMethods,
-    currency: values.currency,
+    currencies: values.currencies,
     costMin: values.costMin,
     costMax: values.costMax,
     quoteMin: values.quoteMin,
@@ -291,7 +291,7 @@ export async function updateSupplyAction(
         quantityAvailable: values.quantityAvailable,
         moq: values.moq,
         paymentMethods: values.paymentMethods,
-        currency: values.currency,
+        currencies: values.currencies,
         costMin: values.costMin,
         costMax: values.costMax,
         quoteMin: values.quoteMin,

@@ -20,6 +20,8 @@ export type IntakeFillSuggestion = {
   nicLabel?: string | null;
   tradeLocations?: string[];
   paymentMethods?: string[];
+  currencies?: string[];
+  /** @deprecated prefer currencies */
   currency?: string | null;
   quantityAvailable?: number | null;
   moq?: number | null;
@@ -327,6 +329,7 @@ export function mapIntakeWithLexicon(
     tradeLocations,
     paymentMethods,
     currency,
+    currencies: currency ? [currency] : undefined,
     quantityAvailable: qtyMatch ? Number(qtyMatch[1]) : null,
     moq: moqMatch ? Number(moqMatch[1]) : null,
     quoteMin,
@@ -409,6 +412,13 @@ export function normalizeSuggestion(
     tradeLocations: normalizeTradeLocations(asList(raw.tradeLocations)),
     paymentMethods: uniqCodes([...fromModel, ...fromText]),
     currency: asStr(raw.currency),
+    currencies: Array.isArray(raw.currencies)
+      ? (raw.currencies as unknown[])
+          .map((v) => String(v).trim().toUpperCase())
+          .filter(Boolean)
+      : asStr(raw.currency)
+        ? [String(asStr(raw.currency)).toUpperCase()]
+        : undefined,
     quantityAvailable: asNum(raw.quantityAvailable),
     moq: asNum(raw.moq),
     costMin: parseWanUnitAmount(raw.costMin ?? raw.cost),
@@ -450,6 +460,12 @@ export function mergeIntakeSuggestions(
       ...(fallback.paymentMethods ?? []),
     ]),
     currency: pickStr(primary.currency, fallback.currency),
+    currencies: pickList(
+      primary.currencies ??
+        (primary.currency ? [primary.currency] : undefined),
+      fallback.currencies ??
+        (fallback.currency ? [fallback.currency] : undefined),
+    ),
     quantityAvailable: pickNum(
       primary.quantityAvailable,
       fallback.quantityAvailable,

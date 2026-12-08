@@ -25,7 +25,8 @@ export type CustomerFormDefaults = {
   model?: string | null;
   nicLabel?: string | null;
   paymentMethods?: string[];
-  currency?: string | null;
+  currencies?: string[];
+  targetPrice?: number | null;
   needsOfflineCollect?: boolean | null;
   templateNote?: string | null;
 };
@@ -119,7 +120,7 @@ export function CustomerFormFields({
         options={lex.brands}
         defaultValue={defaults?.brand}
         readOnly={readOnly}
-        hint="下拉历史货源值，也可自填 ANY"
+        hint="默认「无指定」＝匹配通配；可点选历史或自填"
       />
       <HistorySuggestField
         name="model"
@@ -135,7 +136,7 @@ export function CustomerFormFields({
         listId="customer-nic-list"
         options={lex.nicLabels}
         defaultValue={defaults?.nicLabel}
-        placeholder="例：3T／4T"
+        placeholder="例：3T／4T；默认无指定"
         readOnly={readOnly}
       />
 
@@ -147,20 +148,29 @@ export function CustomerFormFields({
         readOnly={readOnly}
       />
 
+      <MultiCheckField
+        name="currencies"
+        label="币种"
+        options={currencies}
+        defaults={
+          defaults?.currencies?.length ? defaults.currencies : ["CNY"]
+        }
+        readOnly={readOnly}
+      />
+
       <label className="field">
-        <span className="field__label">币种</span>
-        <select
-          name="currency"
-          disabled={readOnly}
-          defaultValue={defaults?.currency ?? "CNY"}
+        <span className="field__label">金额（目标价／万）</span>
+        <input
+          name="targetPrice"
+          type="number"
+          step="any"
+          min="0"
+          inputMode="decimal"
+          readOnly={readOnly}
+          defaultValue={defaults?.targetPrice ?? ""}
+          placeholder="缺则标资料不完整"
           className="field__control"
-        >
-          {currencies.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
+        />
       </label>
 
       <fieldset className="supply-fieldset">

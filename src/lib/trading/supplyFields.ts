@@ -6,6 +6,15 @@ import { packageTagLabel, parsePackageTag } from "./packageTag";
 import { parseMultiSelectForm } from "./fieldLexicon";
 import { mapLegacyPaymentMethods } from "./settingsTradeTerms";
 import { normalizeTradeLocations } from "./tradeLocations";
+import {
+  formatCurrencies,
+  normalizeCurrencies,
+  primaryCurrency,
+} from "./currencies";
+import {
+  isUnspecifiedOrWildcard,
+  normalizeBrandModelMemory,
+} from "./unspecifiedField";
 
 export const SUPPLY_EDITABLE_FIELDS = [
   "partyId",
@@ -19,7 +28,7 @@ export const SUPPLY_EDITABLE_FIELDS = [
   "quantityAvailable",
   "moq",
   "paymentMethods",
-  "currency",
+  "currencies",
   "costMin",
   "costMax",
   "quoteMin",
@@ -42,7 +51,7 @@ export type SupplyEditableValues = {
   quantityAvailable: number | null;
   moq: number | null;
   paymentMethods: string[];
-  currency: string;
+  currencies: string[];
   costMin: number | null;
   costMax: number | null;
   quoteMin: number | null;
@@ -63,7 +72,7 @@ export const SUPPLY_FIELD_LABELS: Record<SupplyEditableField, string> = {
   quantityAvailable: "可售数量",
   moq: "MOQ",
   paymentMethods: "付款方式",
-  currency: "币种",
+  currencies: "币种",
   costMin: "成本最低价（万）",
   costMax: "成本最高价（万）",
   quoteMin: "原单价最低价（万）",
@@ -129,7 +138,14 @@ export function formatSupplyFieldValue(
   value: unknown,
   partyNameById?: Map<string, string>,
 ): string {
-  if (field === "tradeLocations" || field === "paymentMethods") {
+  if (
+    field === "tradeLocations" ||
+    field === "paymentMethods" ||
+    field === "currencies"
+  ) {
+    if (field === "currencies") {
+      return formatCurrencies(value as string[] | null | undefined);
+    }
     return formatList(value as string[] | null | undefined);
   }
   if (field === "offlineCollect") {
@@ -163,7 +179,11 @@ function serializeComparable(
   field: SupplyEditableField,
   value: unknown,
 ): string | null {
-  if (field === "tradeLocations" || field === "paymentMethods") {
+  if (
+    field === "tradeLocations" ||
+    field === "paymentMethods" ||
+    field === "currencies"
+  ) {
     const list = ((value as string[] | null | undefined) ?? [])
       .map((v) => v.trim())
       .filter(Boolean)
@@ -173,6 +193,12 @@ function serializeComparable(
   if (field === "offlineCollect") {
     if (value == null) return null;
     return value ? "1" : "0";
+  }
+  if (field === "brand" || field === "model" || field === "nicLabel") {
+    if (isUnspecifiedOrWildcard(value as string | null | undefined)) {
+      return null;
+    }
+    return String(value).trim();
   }
   if (value == null || value === "") return null;
   return String(value);
@@ -223,6 +249,8 @@ export function supplyValuesFromForm(input: {
   quantityAvailable?: string | number | null;
   moq?: string | number | null;
   paymentMethods?: string[] | null;
+  currencies?: string[] | null;
+  /** @deprecated prefer currencies */
   currency?: string | null;
   costMin?: string | number | null;
   costMax?: string | number | null;
@@ -231,21 +259,28 @@ export function supplyValuesFromForm(input: {
   offlineCollect?: unknown;
   templateNote?: string | null;
 }): SupplyEditableValues {
+  const currencies = normalizeCurrencies(
+    input.currencies?.length
+      ? input.currencies
+      : input.currency
+        ? [String(input.currency)]
+        : [],
+  );
   return {
     partyId: String(input.partyId || "").trim(),
     status: input.status,
     packageTag: parsePackageTag(input.packageTag),
     title: normalizeOptionalText(input.title),
     tradeLocations: normalizeTradeLocations(input.tradeLocations ?? []),
-    brand: normalizeOptionalText(input.brand),
-    model: normalizeOptionalText(input.model),
-    nicLabel: normalizeOptionalText(input.nicLabel),
+    brand: normalizeBrandModelMemory(input.brand),
+    model: normalizeBrandModelMemory(input.model),
+    nicLabel: normalizeBrandModelMemory(input.nicLabel),
     quantityAvailable: parseOptionalFloat(input.quantityAvailable),
     moq: parseOptionalFloat(input.moq),
     paymentMethods: mapLegacyPaymentMethods(
       (input.paymentMethods ?? []).map((v) => v.trim()).filter(Boolean),
     ),
-    currency: normalizeOptionalText(input.currency) ?? "CNY",
+    currencies,
     costMin: parseOptionalFloat(input.costMin),
     costMax: parseOptionalFloat(input.costMax),
     quoteMin: parseOptionalFloat(input.quoteMin),
@@ -271,7 +306,7 @@ export function supplyValuesFromFormData(
     quantityAvailable: String(formData.get("quantityAvailable") || ""),
     moq: String(formData.get("moq") || ""),
     paymentMethods: parseMultiSelectForm(formData, "paymentMethods"),
-    currency: String(formData.get("currency") || ""),
+    currencies: parseMultiSelectForm(formData, "currencies"),
     costMin: String(formData.get("costMin") || formData.get("cost") || ""),
     costMax: String(formData.get("costMax") || ""),
     quoteMin: String(formData.get("quoteMin") || formData.get("quote") || ""),
@@ -293,7 +328,7 @@ export function primaryPackageFromOffer(values: SupplyEditableValues): {
     label: packageTagLabel(values.packageTag) || "套餐",
     moq: values.moq,
     unitPriceAmount: values.quoteMin ?? values.quoteMax,
-    currency: values.currency || "CNY",
+    currency: primaryCurrency(values.currencies),
     paymentMethod: values.paymentMethods[0] ?? null,
   };
 }

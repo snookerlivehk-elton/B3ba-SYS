@@ -1,6 +1,11 @@
 import type { PackageTag } from "@prisma/client";
 import { packageTagLabel } from "./packageTag";
 import { formatPriceRangeWan } from "./supplyFields";
+import {
+  formatCurrencies,
+  currenciesFromLegacy,
+} from "./currencies";
+import { displayProductToken } from "./unspecifiedField";
 
 export type AutoTitleInput = {
   packageTag?: PackageTag | null;
@@ -12,6 +17,8 @@ export type AutoTitleInput = {
   quoteMax?: number | null;
   /** @deprecated prefer quoteMin／quoteMax */
   quote?: number | null;
+  currencies?: string[] | null;
+  /** @deprecated prefer currencies */
   currency?: string | null;
 };
 
@@ -26,7 +33,11 @@ export function buildAutoTitle(input: AutoTitleInput): string {
   const tag = packageTagLabel(input.packageTag);
   if (tag) parts.push(tag);
 
-  const product = [clean(input.brand), clean(input.model), clean(input.nicLabel)]
+  const product = [
+    displayProductToken(input.brand),
+    displayProductToken(input.model),
+    displayProductToken(input.nicLabel),
+  ]
     .filter(Boolean)
     .join(" ");
   if (product) parts.push(product);
@@ -38,7 +49,10 @@ export function buildAutoTitle(input: AutoTitleInput): string {
 
   const quoteMin = input.quoteMin ?? input.quote ?? null;
   const quoteMax = input.quoteMax ?? null;
-  const quotePart = formatPriceRangeWan(quoteMin, quoteMax, input.currency);
+  const currencyLabel = formatCurrencies(
+    currenciesFromLegacy(input.currencies, input.currency),
+  );
+  const quotePart = formatPriceRangeWan(quoteMin, quoteMax, currencyLabel);
   if (quotePart) parts.push(quotePart);
 
   return parts.join(" · ");
