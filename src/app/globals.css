@@ -513,15 +513,36 @@ textarea.field__control {
 }
 
 
-/* Single primary CTA pages (e.g. create) may pin one bar to the thumb zone. */
+/*
+ * Create-page primary CTA: use fixed (not sticky).
+ * iOS sticky+bottom often jumps below the visual viewport when the finger
+ * lifts after scroll (URL bar / rubber-band), so the button becomes untappable.
+ */
+.form-with-fixed-cta {
+  padding-bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
+}
+
 .party-sticky-actions {
-  position: sticky;
+  position: fixed;
+  left: 50%;
   bottom: 0;
-  z-index: 15;
-  margin: 1rem -0.85rem -0.85rem;
-  padding: 0.75rem 0.85rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
-  background: linear-gradient(180deg, rgba(252, 252, 253, 0) 0%, #fcfcfd 28%, #fcfcfd 100%);
+  z-index: 40;
+  width: 100%;
+  max-width: 28rem;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 0.65rem 0.85rem calc(0.65rem + env(safe-area-inset-bottom, 0px));
+  background: rgba(252, 252, 253, 0.96);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   border-top: 1px solid #e5e7eb;
+  box-shadow: 0 -6px 18px rgba(15, 23, 42, 0.06);
+}
+
+@media (min-width: 640px) {
+  .party-sticky-actions {
+    max-width: 32rem;
+  }
 }
 
 .party-section {
