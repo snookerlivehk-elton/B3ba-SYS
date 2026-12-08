@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { evaluateCustomerSaveGate } from "./customerSaveGate";
 
-describe("evaluateCustomerSaveGate (field overhaul)", () => {
+describe("evaluateCustomerSaveGate (incomplete = amount／payment／locations)", () => {
   it("hard-blocks missing packageTag (C1)", () => {
     const result = evaluateCustomerSaveGate({
       tradeLocations: ["香港"],
@@ -28,46 +28,34 @@ describe("evaluateCustomerSaveGate (field overhaul)", () => {
     });
     expect(result.canSave).toBe(true);
     expect(result.isIncomplete).toBe(true);
-    expect(result.missingFields).toEqual(
-      expect.arrayContaining([
-        "brandOrModel",
-        "nicLabel",
-        "paymentMethods",
-        "templateNote",
-      ]),
-    );
+    expect(result.missingFields).toEqual(["paymentMethods", "amount"]);
+    expect(result.missingFields).not.toContain("brandOrModel");
+    expect(result.missingFields).not.toContain("nicLabel");
   });
 
-  it("marks complete when brand/model/nic/payment/notes present", () => {
+  it("marks complete when payment + amount present", () => {
     const result = evaluateCustomerSaveGate({
       packageTag: "SPOT",
       tradeLocations: ["香港"],
-      brand: "NVIDIA",
-      model: "H100",
-      nicLabel: "4T",
       paymentMethods: ["TT"],
-      currency: "CNY",
-      needsOfflineCollect: false,
-      templateNote: "实客",
+      targetPrice: 50,
     });
     expect(result.canSave).toBe(true);
     expect(result.isIncomplete).toBe(false);
     expect(result.missingFields).toEqual([]);
   });
 
-  it("soft-flags needsOfflineCollect when null", () => {
+  it("does not soft-flag needsOfflineCollect or notes", () => {
     const result = evaluateCustomerSaveGate({
       packageTag: "SPOT",
       tradeLocations: ["香港"],
-      brand: "NVIDIA",
-      model: "H100",
-      nicLabel: "4T",
       paymentMethods: ["TT"],
-      currency: "CNY",
+      targetPrice: 12,
       needsOfflineCollect: null,
-      templateNote: "实客",
+      templateNote: null,
     });
     expect(result.canSave).toBe(true);
-    expect(result.missingFields).toContain("needsOfflineCollect");
+    expect(result.missingFields).toEqual([]);
+    expect(result.isIncomplete).toBe(false);
   });
 });

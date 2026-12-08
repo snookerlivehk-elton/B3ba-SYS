@@ -38,7 +38,7 @@ describe("titleFromIntakeSuggestion / titleAfterIntakeApply", () => {
         tradeLocations: ["国内"],
         quoteMin: 1400,
         quoteMax: 1700,
-        currency: "CNY",
+        currencies: ["CNY"],
       }),
     ).toBe("期货 · 超微Supermicro B300 3T · 国内 · 1400 – 1700 万 CNY");
   });
@@ -51,14 +51,14 @@ describe("titleFromIntakeSuggestion / titleAfterIntakeApply", () => {
           brand: "超微Supermicro",
           model: "B300",
           nicLabel: "3T",
-          currency: "CNY",
+          currencies: ["CNY"],
         },
         {
           packageTag: "SPOT",
           brand: "Old",
           tradeLocations: ["香港"],
           quoteMin: 10,
-          currency: "USD",
+          currencies: ["USD"],
         },
       ),
     ).toBe("期货 · 超微Supermicro B300 3T · 香港 · 10 万 CNY");

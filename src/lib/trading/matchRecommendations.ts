@@ -40,7 +40,7 @@ const SUPPLY_MATCH_SELECT = {
   model: true,
   nicLabel: true,
   paymentMethods: true,
-  currency: true,
+  currencies: true,
   offlineCollect: true,
 } as const;
 
@@ -55,7 +55,7 @@ const CUSTOMER_MATCH_SELECT = {
   model: true,
   nicLabel: true,
   paymentMethods: true,
-  currency: true,
+  currencies: true,
   needsOfflineCollect: true,
 } as const;
 
@@ -70,7 +70,7 @@ type SupplyMatchRow = Pick<
   | "model"
   | "nicLabel"
   | "paymentMethods"
-  | "currency"
+  | "currencies"
   | "offlineCollect"
 >;
 
@@ -86,7 +86,7 @@ type CustomerMatchRow = Pick<
   | "model"
   | "nicLabel"
   | "paymentMethods"
-  | "currency"
+  | "currencies"
   | "needsOfflineCollect"
 >;
 
@@ -98,7 +98,7 @@ function supplySide(row: SupplyMatchRow) {
     model: row.model,
     nicLabel: row.nicLabel,
     paymentMethods: row.paymentMethods,
-    currency: row.currency,
+    currencies: row.currencies,
     offlineCollect: row.offlineCollect,
   };
 }
@@ -111,7 +111,7 @@ function customerSide(row: CustomerMatchRow) {
     model: row.model,
     nicLabel: row.nicLabel,
     paymentMethods: row.paymentMethods,
-    currency: row.currency,
+    currencies: row.currencies,
     offlineCollect: row.needsOfflineCollect,
   };
 }

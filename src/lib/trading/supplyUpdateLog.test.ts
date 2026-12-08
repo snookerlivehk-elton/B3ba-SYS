@@ -40,7 +40,7 @@ function offerStub(
     quantityAvailable: null,
     moq: null,
     paymentMethods: [],
-    currency: "CNY",
+    currencies: ["CNY"],
     costMin: null,
     costMax: null,
     quoteMin: null,

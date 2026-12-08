@@ -5,12 +5,16 @@ import {
   rankMatchHits,
   scoreSupplyCustomerMatch,
 } from "./matchScore";
+import { UNSPECIFIED_FIELD_VALUE } from "./unspecifiedField";
 
-describe("isAnyToken", () => {
-  it("accepts ANY / 任意 / *", () => {
+describe("isAnyToken / 无指定 wildcard", () => {
+  it("accepts ANY／任意／*／无指定／empty", () => {
     expect(isAnyToken("ANY")).toBe(true);
     expect(isAnyToken("任意")).toBe(true);
     expect(isAnyToken("*")).toBe(true);
+    expect(isAnyToken(UNSPECIFIED_FIELD_VALUE)).toBe(true);
+    expect(isAnyToken("")).toBe(true);
+    expect(isAnyToken(null)).toBe(true);
     expect(isAnyToken("NVIDIA")).toBe(false);
   });
 });
@@ -23,7 +27,7 @@ describe("scoreSupplyCustomerMatch", () => {
     model: "H100-80G",
     nicLabel: "3T",
     paymentMethods: ["TT", "LC"],
-    currency: "CNY",
+    currencies: ["CNY", "USD"],
     offlineCollect: true,
   };
 
@@ -34,7 +38,7 @@ describe("scoreSupplyCustomerMatch", () => {
     model: "H100-80G",
     nicLabel: "3T",
     paymentMethods: ["TT"],
-    currency: "CNY",
+    currencies: ["CNY"],
     offlineCollect: true,
   };
 
@@ -45,7 +49,7 @@ describe("scoreSupplyCustomerMatch", () => {
     expect(result.breakdown.brand).toBe(MATCH_WEIGHTS.brand);
     expect(result.breakdown.model).toBe(MATCH_WEIGHTS.model);
     expect(result.breakdown.memory).toBe(MATCH_WEIGHTS.memory);
-    expect(result.breakdown.currency).toBe(MATCH_WEIGHTS.currency);
+    expect(result.breakdown.currency).toBeGreaterThan(0);
     expect(result.breakdown.offlineCollect).toBe(
       MATCH_WEIGHTS.offlineAlignBothYes,
     );
@@ -53,12 +57,46 @@ describe("scoreSupplyCustomerMatch", () => {
     expect(result.breakdown.payment).toBeGreaterThan(0);
   });
 
-  it("treats customer ANY brand as full brand points", () => {
-    const result = scoreSupplyCustomerMatch(baseSupply, {
+  it("treats either-side 无指定 as full brand／model／memory points", () => {
+    const supplyWild = scoreSupplyCustomerMatch(
+      { ...baseSupply, brand: UNSPECIFIED_FIELD_VALUE, model: "", nicLabel: null },
+      baseCustomer,
+    );
+    const customerWild = scoreSupplyCustomerMatch(baseSupply, {
       ...baseCustomer,
-      brand: "ANY",
+      brand: UNSPECIFIED_FIELD_VALUE,
+      model: "任意",
+      nicLabel: "ANY",
     });
-    expect(result.breakdown.brand).toBe(MATCH_WEIGHTS.brand);
+    const bothWild = scoreSupplyCustomerMatch(
+      { ...baseSupply, brand: "", model: UNSPECIFIED_FIELD_VALUE, nicLabel: "*" },
+      {
+        ...baseCustomer,
+        brand: UNSPECIFIED_FIELD_VALUE,
+        model: "",
+        nicLabel: null,
+      },
+    );
+    expect(supplyWild.breakdown.brand).toBe(MATCH_WEIGHTS.brand);
+    expect(supplyWild.breakdown.model).toBe(MATCH_WEIGHTS.model);
+    expect(supplyWild.breakdown.memory).toBe(MATCH_WEIGHTS.memory);
+    expect(customerWild.breakdown.brand).toBe(MATCH_WEIGHTS.brand);
+    expect(customerWild.breakdown.model).toBe(MATCH_WEIGHTS.model);
+    expect(customerWild.breakdown.memory).toBe(MATCH_WEIGHTS.memory);
+    expect(bothWild.breakdown.brand).toBe(MATCH_WEIGHTS.brand);
+  });
+
+  it("scores currency multi-select by overlap", () => {
+    const overlap = scoreSupplyCustomerMatch(baseSupply, {
+      ...baseCustomer,
+      currencies: ["USD", "HKD"],
+    });
+    const none = scoreSupplyCustomerMatch(baseSupply, {
+      ...baseCustomer,
+      currencies: ["HKD"],
+    });
+    expect(overlap.breakdown.currency).toBeGreaterThan(0);
+    expect(none.breakdown.currency).toBe(0);
   });
 
   it("demotes when customer needs offline collect but supply cannot", () => {
@@ -74,7 +112,6 @@ describe("scoreSupplyCustomerMatch", () => {
       MATCH_WEIGHTS.offlineMismatchDemote,
     );
     expect(mismatch.score).toBeLessThan(aligned.score);
-    // Still returned — not hard-excluded
     expect(Number.isFinite(mismatch.score)).toBe(true);
   });
 

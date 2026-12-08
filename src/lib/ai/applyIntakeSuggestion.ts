@@ -54,6 +54,7 @@ export function titleFromIntakeSuggestion(
     tradeLocations: suggestion.tradeLocations,
     quoteMin: suggestion.quoteMin,
     quoteMax: suggestion.quoteMax,
+    currencies: suggestion.currencies,
     currency: suggestion.currency,
   });
 }
@@ -69,6 +70,7 @@ export function titleAfterIntakeApply(
     tradeLocations?: string[];
     quoteMin?: number | null;
     quoteMax?: number | null;
+    currencies?: string[];
     currency?: string | null;
   },
 ): string {
@@ -86,6 +88,10 @@ export function titleAfterIntakeApply(
         : (current?.tradeLocations ?? []),
     quoteMin: suggestion.quoteMin ?? current?.quoteMin ?? null,
     quoteMax: suggestion.quoteMax ?? current?.quoteMax ?? null,
+    currencies:
+      suggestion.currencies && suggestion.currencies.length > 0
+        ? suggestion.currencies
+        : (current?.currencies ?? undefined),
     currency: suggestion.currency ?? current?.currency ?? null,
   });
 }

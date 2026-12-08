@@ -30,7 +30,7 @@ function leadStub(
     quantityMin: null,
     quantityMax: null,
     targetPrice: null,
-    currency: "CNY",
+    currencies: ["CNY"],
     templateNote: null,
     specValues: {},
     tradeTermCodes: [],

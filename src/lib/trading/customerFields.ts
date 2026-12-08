@@ -10,6 +10,14 @@ import { packageTagLabel, parsePackageTag } from "./packageTag";
 import { parseMultiSelectForm } from "./fieldLexicon";
 import { mapLegacyPaymentMethods } from "./settingsTradeTerms";
 import { normalizeTradeLocations } from "./tradeLocations";
+import {
+  formatCurrencies,
+  normalizeCurrencies,
+} from "./currencies";
+import {
+  isUnspecifiedOrWildcard,
+  normalizeBrandModelMemory,
+} from "./unspecifiedField";
 
 export const CUSTOMER_EDITABLE_FIELDS = [
   "partyId",
@@ -21,7 +29,8 @@ export const CUSTOMER_EDITABLE_FIELDS = [
   "model",
   "nicLabel",
   "paymentMethods",
-  "currency",
+  "currencies",
+  "targetPrice",
   "needsOfflineCollect",
   "templateNote",
 ] as const;
@@ -38,7 +47,8 @@ export type CustomerEditableValues = {
   model: string | null;
   nicLabel: string | null;
   paymentMethods: string[];
-  currency: string;
+  currencies: string[];
+  targetPrice: number | null;
   needsOfflineCollect: boolean;
   templateNote: string | null;
 };
@@ -53,7 +63,8 @@ export const CUSTOMER_FIELD_LABELS: Record<CustomerEditableField, string> = {
   model: "型号",
   nicLabel: "内存",
   paymentMethods: "付款方式",
-  currency: "币种",
+  currencies: "币种",
+  targetPrice: "金额（目标价／万）",
   needsOfflineCollect: "需要代收",
   templateNote: "模版备注",
 };
@@ -77,6 +88,9 @@ export function formatCustomerFieldValue(
 ): string {
   if (field === "tradeLocations" || field === "paymentMethods") {
     return formatList(value as string[] | null | undefined);
+  }
+  if (field === "currencies") {
+    return formatCurrencies(value as string[] | null | undefined);
   }
   if (field === "needsOfflineCollect") {
     if (value == null) return "（空）";
@@ -109,7 +123,11 @@ function serializeComparable(
   field: CustomerEditableField,
   value: unknown,
 ): string | null {
-  if (field === "tradeLocations" || field === "paymentMethods") {
+  if (
+    field === "tradeLocations" ||
+    field === "paymentMethods" ||
+    field === "currencies"
+  ) {
     const list = ((value as string[] | null | undefined) ?? [])
       .map((v) => v.trim())
       .filter(Boolean)
@@ -119,6 +137,12 @@ function serializeComparable(
   if (field === "needsOfflineCollect") {
     if (value == null) return null;
     return value ? "1" : "0";
+  }
+  if (field === "brand" || field === "model" || field === "nicLabel") {
+    if (isUnspecifiedOrWildcard(value as string | null | undefined)) {
+      return null;
+    }
+    return String(value).trim();
   }
   if (value == null || value === "") return null;
   return String(value);
@@ -167,23 +191,34 @@ export function customerValuesFromForm(input: {
   model?: string | null;
   nicLabel?: string | null;
   paymentMethods?: string[] | null;
+  currencies?: string[] | null;
+  /** @deprecated prefer currencies */
   currency?: string | null;
+  targetPrice?: string | number | null;
   needsOfflineCollect?: unknown;
   templateNote?: string | null;
 }): CustomerEditableValues {
+  const currencies = normalizeCurrencies(
+    input.currencies?.length
+      ? input.currencies
+      : input.currency
+        ? [String(input.currency)]
+        : [],
+  );
   return {
     partyId: String(input.partyId || "").trim(),
     status: input.status,
     packageTag: parsePackageTag(input.packageTag),
     title: normalizeOptionalText(input.title) ?? "",
     tradeLocations: normalizeTradeLocations(input.tradeLocations ?? []),
-    brand: normalizeOptionalText(input.brand),
-    model: normalizeOptionalText(input.model),
-    nicLabel: normalizeOptionalText(input.nicLabel),
+    brand: normalizeBrandModelMemory(input.brand),
+    model: normalizeBrandModelMemory(input.model),
+    nicLabel: normalizeBrandModelMemory(input.nicLabel),
     paymentMethods: mapLegacyPaymentMethods(
       (input.paymentMethods ?? []).map((v) => v.trim()).filter(Boolean),
     ),
-    currency: normalizeOptionalText(input.currency) ?? "CNY",
+    currencies,
+    targetPrice: parseOptionalFloat(input.targetPrice),
     needsOfflineCollect: parseOfflineCollect(input.needsOfflineCollect),
     templateNote: normalizeOptionalText(input.templateNote),
   };
@@ -203,7 +238,8 @@ export function customerValuesFromFormData(
     model: String(formData.get("model") || ""),
     nicLabel: String(formData.get("nicLabel") || ""),
     paymentMethods: parseMultiSelectForm(formData, "paymentMethods"),
-    currency: String(formData.get("currency") || ""),
+    currencies: parseMultiSelectForm(formData, "currencies"),
+    targetPrice: String(formData.get("targetPrice") || ""),
     needsOfflineCollect: formData.get("needsOfflineCollect"),
     templateNote: String(formData.get("templateNote") || ""),
   });

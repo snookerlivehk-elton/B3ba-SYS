@@ -1,11 +1,15 @@
 /**
- * CustomerLead Save Gate — field overhaul 2026-12-05.
- * Hard: packageTag + tradeLocations（title auto-generated）.
- * Soft: brand/model/nic / paymentMethods / currency / notes.
+ * CustomerLead Save Gate — prefs 2026-12-05／09.
+ * Hard: packageTag + tradeLocations（title auto-generated；Party／status in actions）.
+ * Soft incompleteness: 金额／付款方式／交易地点 only.
  */
 
 import type { PackageTag } from "@prisma/client";
-import { INCOMPLETE_BADGE_LABEL, incompleteCreatorReminder } from "./saveGate";
+import {
+  INCOMPLETE_BADGE_LABEL,
+  incompleteCreatorReminder,
+  incompleteMissingFields,
+} from "./saveGate";
 
 export type CustomerSaveGateHardCode = "C1" | "C2";
 
@@ -16,7 +20,10 @@ export type CustomerSaveGateInput = {
   model?: string | null;
   nicLabel?: string | null;
   paymentMethods?: string[] | null;
+  currencies?: string[] | null;
+  /** @deprecated use currencies */
   currency?: string | null;
+  targetPrice?: number | null;
   needsOfflineCollect?: boolean | null;
   templateNote?: string | null;
   /** Auto title always filled on save; kept for completeness checks only */
@@ -57,17 +64,12 @@ export function evaluateCustomerSaveGate(
     hardMessages.push("C2：请至少选择一个交易地点");
   }
 
-  const missingFields: string[] = [];
-  if (!hasText(input.brand) && !hasText(input.model)) {
-    missingFields.push("brandOrModel");
-  }
-  if (!hasText(input.nicLabel)) missingFields.push("nicLabel");
-  if (!hasItems(input.paymentMethods)) missingFields.push("paymentMethods");
-  if (!hasText(input.currency)) missingFields.push("currency");
-  if (input.needsOfflineCollect == null) {
-    missingFields.push("needsOfflineCollect");
-  }
-  if (!hasText(input.templateNote)) missingFields.push("templateNote");
+  const missingFields = incompleteMissingFields({
+    tradeLocations: input.tradeLocations,
+    paymentMethods: input.paymentMethods,
+    targetPrice: input.targetPrice,
+    amountFromTargetPrice: true,
+  });
 
   return {
     canSave: hardFailures.length === 0,

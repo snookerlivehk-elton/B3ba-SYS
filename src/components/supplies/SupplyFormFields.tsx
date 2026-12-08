@@ -27,7 +27,7 @@ export type SupplyFormDefaults = {
   quantityAvailable?: number | null;
   moq?: number | null;
   paymentMethods?: string[];
-  currency?: string | null;
+  currencies?: string[];
   costMin?: number | null;
   costMax?: number | null;
   quoteMin?: number | null;
@@ -121,16 +121,16 @@ export function SupplyFormFields({
 
       <HistorySuggestField
         name="brand"
-        label="品牌（G2）"
+        label="品牌"
         listId="supply-brand-list"
         options={lex.brands}
         defaultValue={defaults?.brand}
         readOnly={readOnly}
-        hint="G2：品牌或型号至少一项"
+        hint="默认「无指定」＝匹配通配；可点选历史或自填"
       />
       <HistorySuggestField
         name="model"
-        label="型号（G2）"
+        label="型号"
         listId="supply-model-list"
         options={lex.models}
         defaultValue={defaults?.model}
@@ -142,12 +142,12 @@ export function SupplyFormFields({
         listId="supply-nic-list"
         options={lex.nicLabels}
         defaultValue={defaults?.nicLabel}
-        placeholder="例：3T／4T"
+        placeholder="例：3T／4T；默认无指定"
         readOnly={readOnly}
       />
 
       <label className="field">
-        <span className="field__label">可售数量（G3）</span>
+        <span className="field__label">可售数量</span>
         <input
           name="quantityAvailable"
           type="number"
@@ -161,7 +161,7 @@ export function SupplyFormFields({
       </label>
 
       <label className="field">
-        <span className="field__label">MOQ（G3）</span>
+        <span className="field__label">MOQ</span>
         <input
           name="moq"
           type="number"
@@ -173,9 +173,6 @@ export function SupplyFormFields({
           className="field__control"
         />
       </label>
-      <p className="muted" style={{ margin: "-0.35rem 0 0.85rem", fontSize: "0.8rem" }}>
-        G3：可售数量 &gt; 0 或 MOQ &gt; 0
-      </p>
 
       <MultiCheckField
         name="paymentMethods"
@@ -185,21 +182,15 @@ export function SupplyFormFields({
         readOnly={readOnly}
       />
 
-      <label className="field">
-        <span className="field__label">币种</span>
-        <select
-          name="currency"
-          disabled={readOnly}
-          defaultValue={defaults?.currency ?? "CNY"}
-          className="field__control"
-        >
-          {currencies.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
-      </label>
+      <MultiCheckField
+        name="currencies"
+        label="币种"
+        options={currencies}
+        defaults={
+          defaults?.currencies?.length ? defaults.currencies : ["CNY"]
+        }
+        readOnly={readOnly}
+      />
 
       <div className="field">
         <span className="field__label">成本（万）</span>

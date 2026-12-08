@@ -54,7 +54,7 @@ export function formatSupplyDocSnapshot(args: {
   quantityAvailable?: number | null;
   moq?: number | null;
   paymentMethods: string[];
-  currency: string;
+  currencies: string[];
   costMin?: number | null;
   costMax?: number | null;
   quoteMin?: number | null;
@@ -83,7 +83,7 @@ export function formatSupplyDocSnapshot(args: {
     quantityAvailable: args.quantityAvailable ?? null,
     moq: args.moq ?? null,
     paymentMethods: args.paymentMethods,
-    currency: args.currency,
+    currencies: args.currencies,
     costMin: args.costMin ?? null,
     costMax: args.costMax ?? null,
     quoteMin: args.quoteMin ?? null,
@@ -102,8 +102,9 @@ export function formatSupplyDocSnapshot(args: {
     if (row) fieldLines.push(row);
   }
 
-  const cost = formatPriceRangeWan(args.costMin, args.costMax, args.currency);
-  const quote = formatPriceRangeWan(args.quoteMin, args.quoteMax, args.currency);
+  const currencyLabel = args.currencies.join("、") || "CNY";
+  const cost = formatPriceRangeWan(args.costMin, args.costMax, currencyLabel);
+  const quote = formatPriceRangeWan(args.quoteMin, args.quoteMax, currencyLabel);
   if (cost) fieldLines.push(`成本：${cost}`);
   if (quote) fieldLines.push(`原单价：${quote}`);
 
@@ -124,7 +125,7 @@ export function formatCustomerDocSnapshot(args: {
   model?: string | null;
   nicLabel?: string | null;
   paymentMethods: string[];
-  currency: string;
+  currencies: string[];
   needsOfflineCollect: boolean;
   templateNote?: string | null;
   targetPrice?: number | null;
@@ -150,7 +151,8 @@ export function formatCustomerDocSnapshot(args: {
     model: args.model ?? null,
     nicLabel: args.nicLabel ?? null,
     paymentMethods: args.paymentMethods,
-    currency: args.currency,
+    currencies: args.currencies,
+    targetPrice: args.targetPrice ?? null,
     needsOfflineCollect: args.needsOfflineCollect,
     templateNote: args.templateNote ?? null,
   };
@@ -163,9 +165,7 @@ export function formatCustomerDocSnapshot(args: {
     if (row) fieldLines.push(row);
   }
 
-  if (args.targetPrice != null) {
-    fieldLines.push(`目标价：${args.targetPrice} ${args.currency}`);
-  }
+  // targetPrice rendered via CUSTOMER_EDITABLE_FIELDS (金额)
   if (args.quantityMin != null || args.quantityMax != null) {
     const q =
       args.quantityMin != null &&
@@ -279,7 +279,7 @@ export async function loadDocLinkedSnapshot(args: {
         quantityAvailable: supply.quantityAvailable,
         moq: supply.moq,
         paymentMethods: supply.paymentMethods,
-        currency: supply.currency,
+        currencies: supply.currencies,
         costMin: supply.costMin,
         costMax: supply.costMax,
         quoteMin: supply.quoteMin,
@@ -304,7 +304,7 @@ export async function loadDocLinkedSnapshot(args: {
         model: customer.model,
         nicLabel: customer.nicLabel,
         paymentMethods: customer.paymentMethods,
-        currency: customer.currency,
+        currencies: customer.currencies,
         needsOfflineCollect: customer.needsOfflineCollect,
         templateNote: customer.templateNote,
         targetPrice: customer.targetPrice,

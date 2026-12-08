@@ -44,7 +44,7 @@ export function SupplyEditForm({
     | "quantityAvailable"
     | "moq"
     | "paymentMethods"
-    | "currency"
+    | "currencies"
     | "costMin"
     | "costMax"
     | "quoteMin"
@@ -67,15 +67,16 @@ export function SupplyEditForm({
   }, [state]);
 
   if (!editing) {
+    const currencyLabel = offer.currencies?.join("、") || "CNY";
     const quote = formatPriceRangeWan(
       offer.quoteMin,
       offer.quoteMax,
-      offer.currency || "CNY",
+      currencyLabel,
     );
     const cost = formatPriceRangeWan(
       offer.costMin,
       offer.costMax,
-      offer.currency || "CNY",
+      currencyLabel,
     );
 
     return (
@@ -123,7 +124,10 @@ export function SupplyEditForm({
             label="付款方式"
             value={offer.paymentMethods?.join("、") || null}
           />
-          <DetailViewRow label="币种" value={offer.currency} />
+          <DetailViewRow
+            label="币种"
+            value={offer.currencies?.join("、") || null}
+          />
           <DetailViewRow label="成本（万）" value={cost} />
           <DetailViewRow label="原单价（万）" value={quote} />
           <DetailViewRow
@@ -175,7 +179,7 @@ export function SupplyEditForm({
           quantityAvailable: offer.quantityAvailable,
           moq: offer.moq,
           paymentMethods: offer.paymentMethods,
-          currency: offer.currency,
+          currencies: offer.currencies,
           costMin: offer.costMin,
           costMax: offer.costMax,
           quoteMin: offer.quoteMin,

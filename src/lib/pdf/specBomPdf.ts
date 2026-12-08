@@ -23,6 +23,8 @@ export type SpecBomPdfSupplyMaster = {
   quantityAvailable?: number | null;
   moq?: number | null;
   paymentMethods?: string[] | null;
+  currencies?: string[] | null;
+  /** @deprecated prefer currencies */
   currency?: string | null;
   quoteMin?: number | null;
   quoteMax?: number | null;
@@ -109,7 +111,13 @@ export function buildSupplyMasterLines(
     },
     {
       label: "币种",
-      value: dash(formatSupplyFieldValue("currency", supply.currency ?? null)),
+      value: dash(
+        formatSupplyFieldValue(
+          "currencies",
+          supply.currencies ??
+            (supply.currency ? [supply.currency] : []),
+        ),
+      ),
     },
     {
       label: "原单价（万）",

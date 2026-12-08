@@ -254,7 +254,8 @@ model CustomerLead {
   quantityMin     Float?
   quantityMax     Float?
   targetPrice     Float?
-  currency        String         @default("CNY")
+  /// 币种多选（CurrencyDict codes）
+  currencies      String[]       @default(["CNY"])
   /// Template body note (模版本體備注) — ≠ timeline NOTE
   templateNote    String?
   specValues      Json           @default("{}")
@@ -318,7 +319,8 @@ model SupplyOffer {
   /// Offer-level MOQ（synced to primary package）
   moq                   Float?
   paymentMethods        String[]     @default([])
-  currency              String       @default("CNY")
+  /// 币种多选（CurrencyDict codes）
+  currencies            String[]     @default(["CNY"])
   /// 成本最低价
   costMin               Float?
   /// 成本最高价

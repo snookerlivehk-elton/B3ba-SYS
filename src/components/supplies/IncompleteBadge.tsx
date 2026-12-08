@@ -1,17 +1,14 @@
 import {
   INCOMPLETE_BADGE_LABEL,
+  INCOMPLETE_FIELD_LABELS,
   incompleteCreatorReminder,
 } from "@/lib/trading/saveGate";
 import { CUSTOMER_FIELD_LABELS } from "@/lib/trading/customerFields";
 import { SUPPLY_FIELD_LABELS } from "@/lib/trading/supplyFields";
 
-const EXTRA_MISSING_LABELS: Record<string, string> = {
-  brandOrModel: "品牌或型号",
-};
-
 function missingFieldLabel(key: string): string {
   return (
-    EXTRA_MISSING_LABELS[key] ||
+    INCOMPLETE_FIELD_LABELS[key] ||
     SUPPLY_FIELD_LABELS[key as keyof typeof SUPPLY_FIELD_LABELS] ||
     CUSTOMER_FIELD_LABELS[key as keyof typeof CUSTOMER_FIELD_LABELS] ||
     key

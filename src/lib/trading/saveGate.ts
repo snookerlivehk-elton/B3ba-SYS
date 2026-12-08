@@ -1,12 +1,12 @@
 /**
- * PDF §5.2b Save Gate for SupplyOffer (field overhaul 2026-12-05).
- * G1 packageTag；G2 brand OR model；G3 qty OR moq；tradeLocations hard.
- * Other missing → isIncomplete + badge.
+ * SupplyOffer Save Gate (prefs 2026-12-05／09).
+ * Hard: packageTag + tradeLocations（Party／status checked in actions）.
+ * Soft incompleteness: 金额／付款方式／交易地点 only.
  */
 
 import type { PackageTag } from "@prisma/client";
 
-export type SaveGateHardCode = "G1" | "G2" | "G3" | "G4";
+export type SaveGateHardCode = "G1" | "G4";
 
 export type SaveGateInput = {
   packageTag?: PackageTag | null;
@@ -17,6 +17,8 @@ export type SaveGateInput = {
   tradeLocations?: string[] | null;
   nicLabel?: string | null;
   paymentMethods?: string[] | null;
+  currencies?: string[] | null;
+  /** @deprecated use currencies */
   currency?: string | null;
   costMin?: number | null;
   costMax?: number | null;
@@ -48,47 +50,57 @@ function hasItems(values: string[] | null | undefined): boolean {
   return Boolean(values && values.some((v) => hasText(v)));
 }
 
-/** Evaluate §5.2b-aligned hard gate + soft incompleteness checklist. */
+/** Soft incompleteness checklist — only amount／payment／tradeLocations. */
+export function incompleteMissingFields(input: {
+  tradeLocations?: string[] | null;
+  paymentMethods?: string[] | null;
+  costMin?: number | null;
+  costMax?: number | null;
+  quoteMin?: number | null;
+  quoteMax?: number | null;
+  /** Customer target price */
+  targetPrice?: number | null;
+  /** When true, amount uses targetPrice instead of cost／quote */
+  amountFromTargetPrice?: boolean;
+}): string[] {
+  const missingFields: string[] = [];
+  if (!hasItems(input.tradeLocations)) missingFields.push("tradeLocations");
+  if (!hasItems(input.paymentMethods)) missingFields.push("paymentMethods");
+  const hasAmt = input.amountFromTargetPrice
+    ? positiveNumber(input.targetPrice)
+    : positiveNumber(input.costMin) ||
+      positiveNumber(input.costMax) ||
+      positiveNumber(input.quoteMin) ||
+      positiveNumber(input.quoteMax);
+  if (!hasAmt) missingFields.push("amount");
+  return missingFields;
+}
+
+/** Evaluate hard gate + soft incompleteness checklist. */
 export function evaluateSaveGate(input: SaveGateInput): SaveGateResult {
   const hardFailures: SaveGateHardCode[] = [];
   const hardMessages: string[] = [];
 
-  // G1: packageTag (现货／期货) — replaces legacy goodsForm
+  // G1: packageTag (现货／期货)
   if (input.packageTag !== "SPOT" && input.packageTag !== "FORWARD") {
     hardFailures.push("G1");
     hardMessages.push("G1：请选择套餐标签（现货／期货）");
   }
 
-  // G2: brand OR model
-  if (!hasText(input.brand) && !hasText(input.model)) {
-    hardFailures.push("G2");
-    hardMessages.push("G2：品牌或型号至少填一项");
-  }
-
-  // G3: quantityAvailable > 0 OR moq > 0
-  if (!positiveNumber(input.quantityAvailable) && !positiveNumber(input.moq)) {
-    hardFailures.push("G3");
-    hardMessages.push("G3：可售数量 > 0，或 MOQ > 0");
-  }
-
-  // G4: tradeLocations* required
+  // G4: tradeLocations* required to save
   if (!hasItems(input.tradeLocations)) {
     hardFailures.push("G4");
     hardMessages.push("G4：请至少选择一个交易地点");
   }
 
-  const missingFields: string[] = [];
-  if (!hasText(input.nicLabel)) missingFields.push("nicLabel");
-  if (!hasItems(input.paymentMethods)) missingFields.push("paymentMethods");
-  if (!hasText(input.currency)) missingFields.push("currency");
-  if (!positiveNumber(input.costMin) && !positiveNumber(input.costMax)) {
-    missingFields.push("costMin");
-  }
-  if (!positiveNumber(input.quoteMin) && !positiveNumber(input.quoteMax)) {
-    missingFields.push("quoteMin");
-  }
-  if (input.offlineCollect == null) missingFields.push("offlineCollect");
-  if (!hasText(input.templateNote)) missingFields.push("templateNote");
+  const missingFields = incompleteMissingFields({
+    tradeLocations: input.tradeLocations,
+    paymentMethods: input.paymentMethods,
+    costMin: input.costMin,
+    costMax: input.costMax,
+    quoteMin: input.quoteMin,
+    quoteMax: input.quoteMax,
+  });
 
   return {
     canSave: hardFailures.length === 0,
@@ -100,6 +112,12 @@ export function evaluateSaveGate(input: SaveGateInput): SaveGateResult {
 }
 
 export const INCOMPLETE_BADGE_LABEL = "资料不完整";
+
+export const INCOMPLETE_FIELD_LABELS: Record<string, string> = {
+  amount: "金额",
+  paymentMethods: "付款方式",
+  tradeLocations: "交易地点",
+};
 
 export function incompleteCreatorReminder(creatorDisplayName: string): string {
   return `请提醒发起人 ${creatorDisplayName} 补齐资料`;
