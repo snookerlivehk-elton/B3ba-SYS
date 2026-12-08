@@ -479,22 +479,39 @@ export async function exportDocumentPdfAction(
   }
 
   const key = buildDocGenStorageKey({ draftId: draft.id, fileName });
-  const uploaded = await getObjectStorage().upload({
-    key,
-    body: pdfBytes,
-    contentType: "application/pdf",
-  });
+  let uploaded: { key: string; url: string };
+  try {
+    uploaded = await getObjectStorage().upload({
+      key,
+      body: pdfBytes,
+      contentType: "application/pdf",
+    });
+  } catch (e) {
+    return formError(
+      e instanceof Error
+        ? `PDF 已生成但存储失败：${e.message}`
+        : "PDF 已生成但存储失败（OSS／本地 uploads）",
+    );
+  }
 
-  await prisma.docDraft.update({
-    where: { id: draft.id },
-    data: {
-      pdfStorageKey: uploaded.key,
-      pdfFileUrl: uploaded.url,
-      pdfFileName: fileName,
-      pdfSizeBytes: pdfBytes.byteLength,
-      pdfGeneratedAt: new Date(),
-    },
-  });
+  try {
+    await prisma.docDraft.update({
+      where: { id: draft.id },
+      data: {
+        pdfStorageKey: uploaded.key,
+        pdfFileUrl: uploaded.url,
+        pdfFileName: fileName,
+        pdfSizeBytes: pdfBytes.byteLength,
+        pdfGeneratedAt: new Date(),
+      },
+    });
+  } catch (e) {
+    return formError(
+      e instanceof Error
+        ? `PDF 已存档但写入草稿失败：${e.message}`
+        : "PDF 已存档但写入草稿失败",
+    );
+  }
 
   revalidateDocPaths(draft.id);
   return {
@@ -502,7 +519,7 @@ export async function exportDocumentPdfAction(
     draftId: draft.id,
     pdfUrl: uploaded.url,
     pdfFileName: fileName,
-    message: "PDF 已生成",
+    message: "PDF 已生成，可下载或预览",
   };
 }
 

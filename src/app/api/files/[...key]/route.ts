@@ -1,14 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { LocalObjectStorage } from "@/lib/oss/local";
+import { contentDispositionForFile } from "@/lib/oss/contentDisposition";
 import { getTradingContext } from "@/lib/auth/session";
 
 export const runtime = "nodejs";
 
 /**
  * Serve local/dev stub blobs. Production should use OSS signed URLs instead.
+ * PDF defaults to Content-Disposition: attachment so mobile Safari／WebView
+ * do not trap users in a chrome-less fullscreen viewer. Pass ?inline=1 for
+ * in-app preview iframes only.
  */
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   ctx: { params: Promise<{ key: string[] }> },
 ) {
   const session = await getTradingContext();
@@ -41,11 +45,15 @@ export async function GET(
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
   const fileName = key.split("/").pop() || "file";
+  const wantInline = req.nextUrl.searchParams.get("inline") === "1";
   const disposition =
     lower.endsWith(".pdf")
-      ? `inline; filename*=UTF-8''${encodeURIComponent(fileName)}`
+      ? contentDispositionForFile(
+          fileName,
+          wantInline ? "inline" : "attachment",
+        )
       : lower.endsWith(".docx")
-        ? `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`
+        ? contentDispositionForFile(fileName, "attachment")
         : undefined;
 
   return new NextResponse(new Uint8Array(buf), {

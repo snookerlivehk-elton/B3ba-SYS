@@ -2,7 +2,6 @@
 
 import {
   useActionState,
-  useEffect,
   useMemo,
   useState,
   useTransition,
@@ -99,14 +98,24 @@ function SpecPdfDownloadButton({
   const [pdfState, setPdfState] = useState<AttachmentActionState>(initial);
   const [pdfPending, startTransition] = useTransition();
 
-  useEffect(() => {
-    if (pdfState.ok && pdfState.pdfUrl) {
-      window.open(pdfState.pdfUrl, "_blank", "noopener,noreferrer");
-    }
-  }, [pdfState.ok, pdfState.pdfUrl]);
-
   const linkUrl = pdfState.pdfUrl || existingUrl || null;
   const linkName = pdfState.pdfFileName || existingName || "规格.pdf";
+  const [dlError, setDlError] = useState<string | null>(null);
+  const [dlPending, setDlPending] = useState(false);
+
+  async function downloadPdf() {
+    if (!linkUrl) return;
+    setDlError(null);
+    setDlPending(true);
+    try {
+      const { downloadBlobFromUrl } = await import("@/lib/oss/downloadBlob");
+      await downloadBlobFromUrl(linkUrl, linkName);
+    } catch (e) {
+      setDlError(e instanceof Error ? e.message : "下载 PDF 失败");
+    } finally {
+      setDlPending(false);
+    }
+  }
 
   return (
     <div className="spec-pdf-actions">
@@ -120,6 +129,21 @@ function SpecPdfDownloadButton({
             fd.set("versionId", versionId);
             const next = await generateSpecPdfAction(initial, fd);
             setPdfState(next);
+            if (next.ok && next.pdfUrl) {
+              try {
+                const { downloadBlobFromUrl } = await import(
+                  "@/lib/oss/downloadBlob"
+                );
+                await downloadBlobFromUrl(
+                  next.pdfUrl,
+                  next.pdfFileName || linkName,
+                );
+              } catch (e) {
+                setDlError(
+                  e instanceof Error ? e.message : "下载 PDF 失败",
+                );
+              }
+            }
           });
         }}
       >
@@ -127,22 +151,22 @@ function SpecPdfDownloadButton({
           ? "生成中…"
           : existingUrl || pdfState.pdfUrl
             ? "重新生成／下载 PDF"
-            : "下载 PDF"}
+            : "生成／下载 PDF"}
       </button>
       {linkUrl ? (
-        <a
-          href={linkUrl}
+        <button
+          type="button"
           className="btn-primary spec-pdf-btn"
-          target="_blank"
-          rel="noreferrer"
-          download={linkName}
+          disabled={dlPending || pdfPending}
+          onClick={() => void downloadPdf()}
         >
-          打开 PDF
-        </a>
+          {dlPending ? "下载中…" : "下载 PDF"}
+        </button>
       ) : null}
       {pdfState.error ? (
         <p className="form-msg--error">{pdfState.error}</p>
       ) : null}
+      {dlError ? <p className="form-msg--error">{dlError}</p> : null}
       {pdfState.ok && pdfState.message ? (
         <p className="form-msg--ok">{pdfState.message}</p>
       ) : null}

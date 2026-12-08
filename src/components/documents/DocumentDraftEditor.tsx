@@ -9,6 +9,8 @@ import {
   saveDocumentBodyAction,
   type DocumentActionState,
 } from "@/app/actions/documents";
+import { downloadBlobFromUrl } from "@/lib/oss/downloadBlob";
+import { withFileInlineParam } from "@/lib/oss/contentDisposition";
 
 type VersionRow = {
   id: string;
@@ -70,6 +72,24 @@ export function DocumentDraftEditor({
     initial,
   );
 
+  /** Survives revalidate remounts wiping useActionState success flash. */
+  const [pdfReady, setPdfReady] = useState<{
+    url: string;
+    fileName: string;
+    message: string;
+  } | null>(
+    pdfUrl
+      ? {
+          url: pdfUrl,
+          fileName: pdfFileName || "document.pdf",
+          message: "已有生成的 PDF",
+        }
+      : null,
+  );
+  const [pdfUiError, setPdfUiError] = useState<string | null>(null);
+  const [pdfDownloading, setPdfDownloading] = useState(false);
+  const [pdfPreviewOpen, setPdfPreviewOpen] = useState(false);
+
   useEffect(() => {
     if (reviseState.bodyText) setBody(reviseState.bodyText);
   }, [reviseState.bodyText]);
@@ -79,11 +99,36 @@ export function DocumentDraftEditor({
   useEffect(() => {
     if (finalState.bodyText) setBody(finalState.bodyText);
   }, [finalState.bodyText]);
+
   useEffect(() => {
-    if (pdfState.pdfUrl) {
-      window.open(pdfState.pdfUrl, "_blank", "noopener,noreferrer");
+    if (pdfState.error) {
+      setPdfUiError(pdfState.error);
+      return;
     }
-  }, [pdfState.pdfUrl]);
+    if (pdfState.ok && pdfState.pdfUrl) {
+      setPdfUiError(null);
+      setPdfReady({
+        url: pdfState.pdfUrl,
+        fileName: pdfState.pdfFileName || "document.pdf",
+        message: pdfState.message || "PDF 已生成，可下载或预览",
+      });
+    }
+  }, [pdfState.ok, pdfState.pdfUrl, pdfState.pdfFileName, pdfState.message, pdfState.error]);
+
+  useEffect(() => {
+    if (pdfUrl) {
+      setPdfReady((prev) =>
+        prev?.url === pdfUrl
+          ? prev
+          : {
+              url: pdfUrl,
+              fileName: pdfFileName || prev?.fileName || "document.pdf",
+              message: prev?.message || "已有生成的 PDF",
+            },
+      );
+    }
+  }, [pdfUrl, pdfFileName]);
+
   useEffect(() => {
     if (docxState.docxUrl) {
       // Force download／open for mobile Safari／WeChat-friendly attachment flow
@@ -100,12 +145,10 @@ export function DocumentDraftEditor({
     reviseState.error ||
     saveState.error ||
     finalState.error ||
-    pdfState.error ||
     docxState.error ||
     reviseState.message ||
     saveState.message ||
     finalState.message ||
-    pdfState.message ||
     docxState.message;
 
   function downloadText() {
@@ -118,8 +161,27 @@ export function DocumentDraftEditor({
     URL.revokeObjectURL(url);
   }
 
-  const latestPdfUrl = pdfState.pdfUrl || pdfUrl;
+  async function handlePdfDownload() {
+    if (!pdfReady?.url) return;
+    setPdfUiError(null);
+    setPdfDownloading(true);
+    try {
+      await downloadBlobFromUrl(pdfReady.url, pdfReady.fileName);
+    } catch (e) {
+      setPdfUiError(
+        e instanceof Error ? e.message : "下载 PDF 失败，请重试或重新生成",
+      );
+    } finally {
+      setPdfDownloading(false);
+    }
+  }
+
   const latestDocxUrl = docxState.docxUrl || docxUrl;
+  const pdfStatusError = pdfUiError;
+  const pdfStatusOk =
+    !pdfStatusError && pdfReady && (pdfState.ok || pdfReady.message)
+      ? pdfReady.message
+      : null;
 
   return (
     <div className="doc-draft-editor">
@@ -142,10 +204,9 @@ export function DocumentDraftEditor({
             reviseState.error ||
             saveState.error ||
             finalState.error ||
-            pdfState.error ||
             docxState.error
               ? "form-msg--error"
-              : "muted"
+              : "form-msg--ok"
           }
           role="status"
           style={{ marginTop: "0.5rem" }}
@@ -219,8 +280,13 @@ export function DocumentDraftEditor({
             type="submit"
             className="btn-primary doc-export-btn"
             disabled={pdfPending}
+            aria-busy={pdfPending}
           >
-            {pdfPending ? "生成 PDF…" : "导出 PDF"}
+            {pdfPending
+              ? "生成 PDF…"
+              : pdfReady
+                ? "重新生成 PDF"
+                : "生成 PDF"}
           </button>
         </form>
         <form action={docxAction} className="doc-export-form">
@@ -233,16 +299,45 @@ export function DocumentDraftEditor({
             {docxPending ? "生成 Word…" : "导出 Word（.docx）"}
           </button>
         </form>
-        {latestPdfUrl ? (
-          <a
-            className="btn-secondary doc-export-btn"
-            href={latestPdfUrl}
-            target="_blank"
-            rel="noreferrer"
-            download={pdfState.pdfFileName || pdfFileName || undefined}
-          >
-            打开已生成 PDF
-          </a>
+
+        {pdfStatusError ? (
+          <p className="form-msg--error" role="alert">
+            {pdfStatusError}
+          </p>
+        ) : null}
+        {pdfStatusOk ? (
+          <p className="form-msg--ok" role="status">
+            {pdfStatusOk}
+          </p>
+        ) : null}
+        {pdfPending ? (
+          <p className="muted" role="status">
+            正在生成 PDF，请稍候…
+          </p>
+        ) : null}
+
+        {pdfReady ? (
+          <div className="doc-pdf-actions">
+            <button
+              type="button"
+              className="btn-primary doc-export-btn"
+              onClick={() => void handlePdfDownload()}
+              disabled={pdfDownloading || pdfPending}
+            >
+              {pdfDownloading ? "下载中…" : "下载已生成 PDF"}
+            </button>
+            <button
+              type="button"
+              className="btn-secondary doc-export-btn"
+              onClick={() => {
+                setPdfUiError(null);
+                setPdfPreviewOpen(true);
+              }}
+              disabled={pdfPending}
+            >
+              预览 PDF
+            </button>
+          </div>
         ) : null}
         {latestDocxUrl ? (
           <a
@@ -255,6 +350,38 @@ export function DocumentDraftEditor({
           </a>
         ) : null}
       </div>
+
+      {pdfPreviewOpen && pdfReady ? (
+        <div
+          className="doc-pdf-preview"
+          role="dialog"
+          aria-modal="true"
+          aria-label="PDF 预览"
+        >
+          <div className="doc-pdf-preview__bar">
+            <button
+              type="button"
+              className="btn-primary doc-pdf-preview__close"
+              onClick={() => setPdfPreviewOpen(false)}
+            >
+              关闭／返回
+            </button>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => void handlePdfDownload()}
+              disabled={pdfDownloading}
+            >
+              {pdfDownloading ? "下载中…" : "下载"}
+            </button>
+          </div>
+          <iframe
+            className="doc-pdf-preview__frame"
+            title="PDF 预览"
+            src={withFileInlineParam(pdfReady.url, true)}
+          />
+        </div>
+      ) : null}
 
       <section style={{ marginTop: "1.25rem" }}>
         <h2 style={{ fontSize: "1rem", margin: "0 0 0.5rem" }}>版本历史</h2>

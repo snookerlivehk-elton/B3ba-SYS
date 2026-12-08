@@ -7,6 +7,10 @@ export {
   buildStorageKey,
   LocalObjectStorage,
 } from "./local";
+export {
+  contentDispositionForFile,
+  withFileInlineParam,
+} from "./contentDisposition";
 
 let cached: ObjectStorage | null = null;
 
