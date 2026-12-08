@@ -7,12 +7,13 @@ import {
 } from "./matchScore";
 import { UNSPECIFIED_FIELD_VALUE } from "./unspecifiedField";
 
-describe("isAnyToken / 无指定 wildcard", () => {
-  it("accepts ANY／任意／*／无指定／empty", () => {
+describe("isAnyToken / 無指定 wildcard", () => {
+  it("accepts ANY／任意／*／無指定／无指定／empty", () => {
     expect(isAnyToken("ANY")).toBe(true);
     expect(isAnyToken("任意")).toBe(true);
     expect(isAnyToken("*")).toBe(true);
     expect(isAnyToken(UNSPECIFIED_FIELD_VALUE)).toBe(true);
+    expect(isAnyToken("无指定")).toBe(true);
     expect(isAnyToken("")).toBe(true);
     expect(isAnyToken(null)).toBe(true);
     expect(isAnyToken("NVIDIA")).toBe(false);
@@ -57,7 +58,7 @@ describe("scoreSupplyCustomerMatch", () => {
     expect(result.breakdown.payment).toBeGreaterThan(0);
   });
 
-  it("treats either-side 无指定 as full brand／model／memory points", () => {
+  it("treats either-side 無指定 as full brand／model／memory points", () => {
     const supplyWild = scoreSupplyCustomerMatch(
       { ...baseSupply, brand: UNSPECIFIED_FIELD_VALUE, model: "", nicLabel: null },
       baseCustomer,
@@ -66,7 +67,7 @@ describe("scoreSupplyCustomerMatch", () => {
       ...baseCustomer,
       brand: UNSPECIFIED_FIELD_VALUE,
       model: "任意",
-      nicLabel: "ANY",
+      nicLabel: "any",
     });
     const bothWild = scoreSupplyCustomerMatch(
       { ...baseSupply, brand: "", model: UNSPECIFIED_FIELD_VALUE, nicLabel: "*" },

@@ -131,6 +131,12 @@ textarea {
   border: 1px solid #d8dde5;
   border-radius: 10px;
   background: #fcfcfd;
+  /* Allow history-suggest lists to escape the card without clipping */
+  overflow: visible;
+}
+
+.shell-page__body > form {
+  overflow: visible;
 }
 
 .btn-primary {
@@ -190,6 +196,12 @@ textarea.field__control {
 /* History suggest combobox — mobile-first visible list (replaces datalist) */
 .history-suggest {
   position: relative;
+  z-index: 1;
+  overflow: visible;
+}
+
+.history-suggest:focus-within {
+  z-index: 45; /* above sticky app-nav (20) while open */
 }
 
 .history-suggest__list {
@@ -197,11 +209,12 @@ textarea.field__control {
   margin: 0.35rem 0 0;
   padding: 0.25rem;
   position: absolute;
-  z-index: 30;
+  z-index: 50;
   left: 0;
   right: 0;
-  max-height: 12rem;
+  max-height: min(12rem, 40vh);
   overflow: auto;
+  -webkit-overflow-scrolling: touch;
   background: #fff;
   border: 1px solid #c5ccd8;
   border-radius: 10px;

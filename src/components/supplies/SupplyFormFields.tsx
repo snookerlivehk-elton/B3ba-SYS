@@ -126,7 +126,7 @@ export function SupplyFormFields({
         options={lex.brands}
         defaultValue={defaults?.brand}
         readOnly={readOnly}
-        hint="默认「无指定」＝匹配通配；可点选历史或自填"
+        hint="默认「無指定」＝匹配通配；可点选历史或自填"
       />
       <HistorySuggestField
         name="model"
@@ -142,7 +142,7 @@ export function SupplyFormFields({
         listId="supply-nic-list"
         options={lex.nicLabels}
         defaultValue={defaults?.nicLabel}
-        placeholder="例：3T／4T；默认无指定"
+        placeholder="例：3T／4T；默认無指定"
         readOnly={readOnly}
       />
 

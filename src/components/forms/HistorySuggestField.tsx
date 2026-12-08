@@ -48,12 +48,18 @@ export function HistorySuggestField({
     return [...set];
   }, [options]);
 
-  const filtered = useMemo(() => {
+  /** Always include 無指定; empty lexicon still shows it; no-match filter falls back to full list. */
+  const shownOptions = useMemo(() => {
     const q = filter.trim().toLowerCase();
-    if (!q || q === UNSPECIFIED_FIELD_VALUE.toLowerCase()) {
-      return mergedOptions;
-    }
-    return mergedOptions.filter((opt) => opt.toLowerCase().includes(q));
+    const unspecified = UNSPECIFIED_FIELD_VALUE.toLowerCase();
+    if (!q || q === unspecified) return mergedOptions;
+    const hits = mergedOptions.filter((opt) =>
+      opt.toLowerCase().includes(q),
+    );
+    if (hits.length === 0) return mergedOptions;
+    return hits.some((h) => h === UNSPECIFIED_FIELD_VALUE)
+      ? hits
+      : [UNSPECIFIED_FIELD_VALUE, ...hits];
   }, [mergedOptions, filter]);
 
   useEffect(() => {
@@ -112,7 +118,7 @@ export function HistorySuggestField({
         }}
         onFocus={() => setOpen(true)}
         onClick={() => setOpen(true)}
-        placeholder={placeholder ?? "选历史或自填；默认无指定"}
+        placeholder={placeholder ?? "选历史或自填；默认無指定"}
         className="field__control"
         autoComplete="off"
         role="combobox"
@@ -120,14 +126,14 @@ export function HistorySuggestField({
         aria-controls={panelId}
         aria-autocomplete="list"
       />
-      {open && filtered.length > 0 ? (
+      {open ? (
         <ul
           id={panelId}
           className="history-suggest__list"
           role="listbox"
           aria-label={`${label}历史建议`}
         >
-          {filtered.map((opt) => (
+          {shownOptions.map((opt) => (
             <li key={opt} role="option">
               <button
                 type="button"

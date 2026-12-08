@@ -2,7 +2,7 @@
  * Supply ↔ Customer soft match scorer (MVP).
  * Offline-collect mismatch demotes; never hard-excludes.
  * Incomplete records: no extra penalty (prefs).
- * Brand／型号／内存: either side 「无指定」／empty／ANY = wildcard.
+ * Brand／型号／内存: either side 「無指定」／empty／ANY = wildcard.
  * Currencies: multi-select overlap (like payment methods).
  */
 
