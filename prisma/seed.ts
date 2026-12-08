@@ -311,7 +311,6 @@ async function main() {
       isIncomplete: true,
       missingFields: [
         "paymentMethods",
-        "amount",
       ],
     },
     create: {
@@ -330,7 +329,6 @@ async function main() {
       isIncomplete: true,
       missingFields: [
         "paymentMethods",
-        "amount",
       ],
     },
   });
@@ -487,7 +485,6 @@ async function main() {
       isIncomplete: true,
       missingFields: [
         "paymentMethods",
-        "amount",
       ],
     },
     create: {
@@ -504,7 +501,6 @@ async function main() {
       isIncomplete: true,
       missingFields: [
         "paymentMethods",
-        "amount",
       ],
     },
   });

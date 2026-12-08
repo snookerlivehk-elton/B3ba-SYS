@@ -1,7 +1,7 @@
 /**
  * SupplyOffer Save Gate (prefs 2026-12-05／09).
  * Hard: packageTag + tradeLocations（Party／status checked in actions）.
- * Soft incompleteness: 金额／付款方式／交易地点 only.
+ * Soft incompleteness: 付款方式／交易地点 only（金额忽略 — Snooker 2026-12-09）.
  */
 
 import type { PackageTag } from "@prisma/client";
@@ -42,37 +42,18 @@ function hasText(value: string | null | undefined): boolean {
   return Boolean(value && value.trim().length > 0);
 }
 
-function positiveNumber(value: number | null | undefined): boolean {
-  return typeof value === "number" && Number.isFinite(value) && value > 0;
-}
-
 function hasItems(values: string[] | null | undefined): boolean {
   return Boolean(values && values.some((v) => hasText(v)));
 }
 
-/** Soft incompleteness checklist — only amount／payment／tradeLocations. */
+/** Soft incompleteness — only paymentMethods／tradeLocations（金额 ignored）. */
 export function incompleteMissingFields(input: {
   tradeLocations?: string[] | null;
   paymentMethods?: string[] | null;
-  costMin?: number | null;
-  costMax?: number | null;
-  quoteMin?: number | null;
-  quoteMax?: number | null;
-  /** Customer target price */
-  targetPrice?: number | null;
-  /** When true, amount uses targetPrice instead of cost／quote */
-  amountFromTargetPrice?: boolean;
 }): string[] {
   const missingFields: string[] = [];
   if (!hasItems(input.tradeLocations)) missingFields.push("tradeLocations");
   if (!hasItems(input.paymentMethods)) missingFields.push("paymentMethods");
-  const hasAmt = input.amountFromTargetPrice
-    ? positiveNumber(input.targetPrice)
-    : positiveNumber(input.costMin) ||
-      positiveNumber(input.costMax) ||
-      positiveNumber(input.quoteMin) ||
-      positiveNumber(input.quoteMax);
-  if (!hasAmt) missingFields.push("amount");
   return missingFields;
 }
 
@@ -96,10 +77,6 @@ export function evaluateSaveGate(input: SaveGateInput): SaveGateResult {
   const missingFields = incompleteMissingFields({
     tradeLocations: input.tradeLocations,
     paymentMethods: input.paymentMethods,
-    costMin: input.costMin,
-    costMax: input.costMax,
-    quoteMin: input.quoteMin,
-    quoteMax: input.quoteMax,
   });
 
   return {
@@ -114,7 +91,6 @@ export function evaluateSaveGate(input: SaveGateInput): SaveGateResult {
 export const INCOMPLETE_BADGE_LABEL = "资料不完整";
 
 export const INCOMPLETE_FIELD_LABELS: Record<string, string> = {
-  amount: "金额",
   paymentMethods: "付款方式",
   tradeLocations: "交易地点",
 };

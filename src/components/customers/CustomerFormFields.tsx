@@ -168,7 +168,7 @@ export function CustomerFormFields({
           inputMode="decimal"
           readOnly={readOnly}
           defaultValue={defaults?.targetPrice ?? ""}
-          placeholder="缺则标资料不完整"
+          placeholder="可选"
           className="field__control"
         />
       </label>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { evaluateCustomerSaveGate } from "./customerSaveGate";
 
-describe("evaluateCustomerSaveGate (incomplete = amount／payment／locations)", () => {
+describe("evaluateCustomerSaveGate (incomplete = payment／locations only)", () => {
   it("hard-blocks missing packageTag (C1)", () => {
     const result = evaluateCustomerSaveGate({
       tradeLocations: ["香港"],
@@ -21,24 +21,23 @@ describe("evaluateCustomerSaveGate (incomplete = amount／payment／locations)",
     expect(result.hardFailures).toContain("C2");
   });
 
-  it("allows save when hard fields present even if soft missing", () => {
+  it("allows save when hard fields present; soft only payment when missing", () => {
     const result = evaluateCustomerSaveGate({
       packageTag: "FORWARD",
       tradeLocations: ["国内"],
     });
     expect(result.canSave).toBe(true);
     expect(result.isIncomplete).toBe(true);
-    expect(result.missingFields).toEqual(["paymentMethods", "amount"]);
-    expect(result.missingFields).not.toContain("brandOrModel");
-    expect(result.missingFields).not.toContain("nicLabel");
+    expect(result.missingFields).toEqual(["paymentMethods"]);
+    expect(result.missingFields).not.toContain("amount");
   });
 
-  it("marks complete when payment + amount present", () => {
+  it("marks complete with payment even without targetPrice", () => {
     const result = evaluateCustomerSaveGate({
       packageTag: "SPOT",
       tradeLocations: ["香港"],
       paymentMethods: ["TT"],
-      targetPrice: 50,
+      targetPrice: null,
     });
     expect(result.canSave).toBe(true);
     expect(result.isIncomplete).toBe(false);
@@ -50,7 +49,6 @@ describe("evaluateCustomerSaveGate (incomplete = amount／payment／locations)",
       packageTag: "SPOT",
       tradeLocations: ["香港"],
       paymentMethods: ["TT"],
-      targetPrice: 12,
       needsOfflineCollect: null,
       templateNote: null,
     });

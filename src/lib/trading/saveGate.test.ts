@@ -5,7 +5,7 @@ import {
   INCOMPLETE_BADGE_LABEL,
 } from "./saveGate";
 
-describe("evaluateSaveGate (incomplete = amount／payment／locations)", () => {
+describe("evaluateSaveGate (incomplete = payment／locations only)", () => {
   it("blocks when G1 and G4 fail", () => {
     const result = evaluateSaveGate({});
     expect(result.canSave).toBe(false);
@@ -13,13 +13,11 @@ describe("evaluateSaveGate (incomplete = amount／payment／locations)", () => {
     expect(result.hardMessages.length).toBe(2);
   });
 
-  it("passes hard gate with packageTag + locations; brand／qty not required", () => {
+  it("passes complete when payment + locations present even without amount", () => {
     const result = evaluateSaveGate({
       packageTag: "SPOT",
       tradeLocations: ["国内"],
       paymentMethods: ["TT"],
-      costMin: 16,
-      quoteMin: 18,
     });
     expect(result.canSave).toBe(true);
     expect(result.hardFailures).toEqual([]);
@@ -27,7 +25,7 @@ describe("evaluateSaveGate (incomplete = amount／payment／locations)", () => {
     expect(result.missingFields).toEqual([]);
   });
 
-  it("does not hard-fail on missing brand／qty", () => {
+  it("does not hard-fail on missing brand／qty; soft only payment", () => {
     const result = evaluateSaveGate({
       packageTag: "FORWARD",
       tradeLocations: ["香港"],
@@ -35,41 +33,21 @@ describe("evaluateSaveGate (incomplete = amount／payment／locations)", () => {
     expect(result.canSave).toBe(true);
     expect(result.hardFailures).toEqual([]);
     expect(result.isIncomplete).toBe(true);
-    expect(result.missingFields).toEqual(
-      expect.arrayContaining(["paymentMethods", "amount"]),
-    );
-    expect(result.missingFields).not.toContain("nicLabel");
-    expect(result.missingFields).not.toContain("templateNote");
+    expect(result.missingFields).toEqual(["paymentMethods"]);
+    expect(result.missingFields).not.toContain("amount");
   });
 
-  it("marks soft incompleteness only for amount／payment／locations", () => {
+  it("ignores missing cost／quote for incompleteness", () => {
     const result = evaluateSaveGate({
       packageTag: "SPOT",
       tradeLocations: ["国内"],
-      offlineCollect: true,
-      nicLabel: null,
-      templateNote: null,
+      paymentMethods: ["TT"],
+      costMin: null,
+      quoteMin: null,
     });
     expect(result.canSave).toBe(true);
-    expect(result.isIncomplete).toBe(true);
-    expect(result.missingFields).toEqual(["paymentMethods", "amount"]);
-  });
-
-  it("treats either cost or quote as satisfying amount", () => {
-    const viaCost = evaluateSaveGate({
-      packageTag: "SPOT",
-      tradeLocations: ["国内"],
-      paymentMethods: ["TT"],
-      costMax: 17,
-    });
-    const viaQuote = evaluateSaveGate({
-      packageTag: "SPOT",
-      tradeLocations: ["国内"],
-      paymentMethods: ["TT"],
-      quoteMin: 18,
-    });
-    expect(viaCost.isIncomplete).toBe(false);
-    expect(viaQuote.isIncomplete).toBe(false);
+    expect(result.isIncomplete).toBe(false);
+    expect(result.missingFields).toEqual([]);
   });
 
   it("exports incomplete badge + creator reminder copy", () => {

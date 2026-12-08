@@ -1,7 +1,7 @@
 /**
  * CustomerLead Save Gate — prefs 2026-12-05／09.
  * Hard: packageTag + tradeLocations（title auto-generated；Party／status in actions）.
- * Soft incompleteness: 金额／付款方式／交易地点 only.
+ * Soft incompleteness: 付款方式／交易地点 only（金额忽略 — Snooker 2026-12-09）.
  */
 
 import type { PackageTag } from "@prisma/client";
@@ -67,8 +67,6 @@ export function evaluateCustomerSaveGate(
   const missingFields = incompleteMissingFields({
     tradeLocations: input.tradeLocations,
     paymentMethods: input.paymentMethods,
-    targetPrice: input.targetPrice,
-    amountFromTargetPrice: true,
   });
 
   return {
